@@ -1,0 +1,207 @@
+import React, { useEffect, useState } from 'react';
+import { useParams, useNavigate, Link } from 'react-router-dom';
+import { ArrowLeft, CheckCircle2, XCircle, UserPlus } from 'lucide-react';
+import Layout from '../../components/Layout';
+import StatusBadge from '../../components/StatusBadge';
+import { Button, Input, Select, Textarea } from '../../components/FormFields';
+import { api } from '../../api';
+
+export default function AdminRequestDetail() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [request, setRequest] = useState(null);
+  const [guides, setGuides] = useState([]);
+  const [project, setProject] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  const [remarks, setRemarks] = useState('');
+  const [selectedGuide, setSelectedGuide] = useState('');
+  const [projectTitle, setProjectTitle] = useState('');
+  const [message, setMessage] = useState('');
+
+  const loadData = async () => {
+    setLoading(true);
+    const res = await api.getRequestById(id);
+    setRequest(res.request);
+    setGuides(res.guides);
+    setProject(res.project);
+    setRemarks(res.request?.adminRemarks || '');
+    setProjectTitle(res.project?.title || res.request?.roleTitle || '');
+    setSelectedGuide(res.project?.guideId ? String(res.project.guideId) : String(res.guides[0]?.id || ''));
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    loadData();
+  }, [id]);
+
+  const handleReview = async (status) => {
+    await api.reviewRequest(id, status, remarks);
+    setMessage(`Request marked as ${status}.`);
+    await loadData();
+  };
+
+  const handleAllocateGuide = async (e) => {
+    e.preventDefault();
+    const projectId = await api.allocateGuideToRequest(id, selectedGuide, projectTitle);
+    setMessage(`Guide allocated and Project ${projectId} updated.`);
+    await loadData();
+  };
+
+  if (loading) {
+    return (
+      <Layout title="Request Details">
+        <div className="p-10 text-center text-sm text-slate-500">Loading request...</div>
+      </Layout>
+    );
+  }
+
+  if (!request) {
+    return (
+      <Layout title="Request Not Found">
+        <div className="bg-white rounded-lg border border-slate-200 p-8 text-center">
+          <p className="text-sm text-slate-600 mb-4">Internship request not found.</p>
+          <Button variant="secondary" onClick={() => navigate('/admin/requests')}>
+            Back to Requests
+          </Button>
+        </div>
+      </Layout>
+    );
+  }
+
+  return (
+    <Layout title="Internship Request Verification">
+      <div className="space-y-6">
+        <Link
+          to="/admin/requests"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600"
+        >
+          <ArrowLeft className="w-4 h-4" />
+          <span>Back to All Requests</span>
+        </Link>
+
+        {message && (
+          <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-700">
+            {message}
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Request Details Card */}
+          <div className="lg:col-span-2 bg-white rounded-lg border border-slate-200 p-6 space-y-5">
+            <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
+              <div>
+                <h2 className="text-lg font-semibold text-slate-900">{request.studentName}</h2>
+                <p className="text-sm text-slate-500">
+                  {request.rollNo} • {request.department}
+                </p>
+              </div>
+              <StatusBadge status={request.status} />
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+              <div>
+                <p className="text-xs text-slate-500">Company</p>
+                <p className="font-medium text-slate-900">{request.companyName}</p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Location</p>
+                <p className="font-medium text-slate-900">{request.location}</p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Role / Domain</p>
+                <p className="font-medium text-slate-900">{request.roleTitle}</p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Duration & Stipend</p>
+                <p className="font-medium text-slate-900">
+                  {request.duration} • {request.stipend || 'Unpaid'}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Start – End Date</p>
+                <p className="text-slate-700">
+                  {request.startDate} to {request.endDate}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Offer Letter Reference</p>
+                <p className="font-mono text-xs text-indigo-700 bg-indigo-50 inline-block px-2 py-1 rounded">
+                  {request.offerLetterRef}
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <p className="text-xs text-slate-500 mb-1">Work Description</p>
+              <p className="text-sm text-slate-700 bg-slate-50 p-3 rounded-lg border border-slate-200">
+                {request.description}
+              </p>
+            </div>
+
+            {/* Verification Action */}
+            <div className="pt-4 border-t border-slate-200 space-y-3">
+              <Textarea
+                label="Admin Verification Remarks"
+                value={remarks}
+                onChange={(e) => setRemarks(e.target.value)}
+                placeholder="Add remarks for approval or rejection..."
+              />
+              <div className="flex flex-wrap gap-2.5">
+                <Button variant="success" onClick={() => handleReview('approved')}>
+                  <CheckCircle2 className="w-4 h-4" />
+                  <span>Approve Request</span>
+                </Button>
+                <Button variant="danger" onClick={() => handleReview('rejected')}>
+                  <XCircle className="w-4 h-4" />
+                  <span>Reject Request</span>
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          {/* Guide Allocation Card */}
+          <div className="bg-white rounded-lg border border-slate-200 p-6 h-fit">
+            <h3 className="text-base font-semibold text-slate-900 mb-1">
+              Project & Guide Allocation
+            </h3>
+            <p className="text-xs text-slate-500 mb-4">
+              Approve the request and assign a Faculty Guide to generate a Project ID.
+            </p>
+
+            {project && (
+              <div className="mb-4 p-3 rounded-lg bg-indigo-50 border border-indigo-200 text-xs">
+                <p className="font-semibold text-indigo-900">
+                  Allocated Project: {project.id}
+                </p>
+                <p className="text-indigo-700 mt-0.5">Current Guide: {project.guideName}</p>
+              </div>
+            )}
+
+            <form onSubmit={handleAllocateGuide} className="space-y-4">
+              <Input
+                label="Project Title"
+                value={projectTitle}
+                onChange={(e) => setProjectTitle(e.target.value)}
+                required
+              />
+              <Select
+                label="Select Faculty Guide"
+                value={selectedGuide}
+                onChange={(e) => setSelectedGuide(e.target.value)}
+                options={guides.map((g) => ({
+                  value: String(g.id),
+                  label: `${g.name} (${g.department})`,
+                }))}
+              />
+              <Button type="submit" className="w-full">
+                <UserPlus className="w-4 h-4" />
+                <span>{project ? 'Update Guide Allocation' : 'Approve & Allocate Guide'}</span>
+              </Button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </Layout>
+  );
+}

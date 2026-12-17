@@ -1,6 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { ArrowLeft, Award } from 'lucide-react';
+import {
+  ArrowLeft,
+  Award,
+  Plus,
+  Eye,
+  Download,
+  ExternalLink,
+  Calendar,
+  FileText,
+} from 'lucide-react';
 import Layout from '../../components/Layout';
 import DataTable from '../../components/DataTable';
 import StatusBadge from '../../components/StatusBadge';
@@ -8,23 +17,68 @@ import Modal from '../../components/Modal';
 import { Button, Input, Textarea } from '../../components/FormFields';
 import { api } from '../../api';
 
+function downloadSubmissionFile(sub) {
+  if (sub.fileDataUrl) {
+    const a = document.createElement('a');
+    a.href = sub.fileDataUrl;
+    a.download = sub.attachmentName || `Week${sub.weekNumber}_Report.pdf`;
+    a.click();
+    return;
+  }
+  const content = [
+    `Internship Weekly Report — Week ${sub.weekNumber}`,
+    `Task: ${sub.taskTitle}`,
+    `Student: ${sub.studentName}`,
+    `Submitted On: ${sub.submittedAt}`,
+    `Hours Worked: ${sub.hoursWorked}`,
+    '',
+    'Summary / Remarks:',
+    sub.summary || '',
+  ].join('\n');
+  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = sub.attachmentName || `Week${sub.weekNumber}_Report.txt`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export default function GuideProjectDetail() {
   const { id } = useParams();
   const [project, setProject] = useState(null);
   const [student, setStudent] = useState(null);
+  const [request, setRequest] = useState(null);
   const [submissions, setSubmissions] = useState([]);
+  const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // Evaluation modal state
   const [evalTarget, setEvalTarget] = useState(null);
   const [marks, setMarks] = useState('');
   const [feedback, setFeedback] = useState('');
+
+  // Document preview modal state
+  const [previewTarget, setPreviewTarget] = useState(null);
+
+  // Create weekly task modal state
+  const [taskModalOpen, setTaskModalOpen] = useState(false);
+  const [taskForm, setTaskForm] = useState({
+    weekNumber: '',
+    title: '',
+    description: '',
+    dueDate: '',
+  });
+  const [taskMsg, setTaskMsg] = useState('');
 
   const loadData = async () => {
     setLoading(true);
     const res = await api.getGuideProjectDetail(id);
     setProject(res.project);
     setStudent(res.student);
+    setRequest(res.request);
     setSubmissions(res.submissions);
+    setTasks(res.tasks || []);
     setLoading(false);
   };
 
@@ -46,6 +100,19 @@ export default function GuideProjectDetail() {
     await loadData();
   };
 
+  const handleCreateTask = async (e) => {
+    e.preventDefault();
+    if (!project) return;
+    await api.addWeeklyTask({
+      ...taskForm,
+      projectId: project.id,
+    });
+    setTaskMsg(`Week ${taskForm.weekNumber} task assigned to ${project.studentName}.`);
+    setTaskForm({ weekNumber: '', title: '', description: '', dueDate: '' });
+    setTaskModalOpen(false);
+    await loadData();
+  };
+
   const columns = [
     {
       key: 'weekNumber',
@@ -55,20 +122,37 @@ export default function GuideProjectDetail() {
     { key: 'taskTitle', label: 'Task' },
     {
       key: 'summary',
-      label: 'Work Summary',
+      label: 'Remarks & Document',
       render: (row) => (
-        <div className="max-w-xs">
+        <div className="max-w-xs space-y-1">
           <p className="text-slate-700 line-clamp-2">{row.summary}</p>
-          <p className="text-xs text-slate-400 mt-0.5">
-            {row.hoursWorked} hrs • {row.attachmentName}
+          <p className="text-xs text-slate-500">
+            {row.hoursWorked} hrs • <span className="font-medium">{row.attachmentName}</span>
           </p>
+        </div>
+      ),
+    },
+    {
+      key: 'document',
+      label: 'Document',
+      render: (row) => (
+        <div className="flex items-center gap-1.5">
+          <Button size="sm" variant="secondary" onClick={() => setPreviewTarget(row)}>
+            <Eye className="w-3.5 h-3.5" />
+            <span>View</span>
+          </Button>
+          <Button size="sm" variant="ghost" onClick={() => downloadSubmissionFile(row)}>
+            <Download className="w-3.5 h-3.5" />
+          </Button>
         </div>
       ),
     },
     {
       key: 'status',
       label: 'Status',
-      render: (row) => <StatusBadge status={row.status} />,
+      render: (row) => (
+        <StatusBadge status={row.status === 'evaluated' ? 'reviewed' : row.status} />
+      ),
     },
     {
       key: 'marks',
@@ -113,13 +197,26 @@ export default function GuideProjectDetail() {
   return (
     <Layout title={`Project ${project.id}`}>
       <div className="space-y-6">
-        <Link
-          to="/guide/projects"
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Back to Assigned Projects</span>
-        </Link>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link
+            to="/guide/projects"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>Back to Assigned Projects</span>
+          </Link>
+
+          <Button size="sm" onClick={() => setTaskModalOpen(true)}>
+            <Plus className="w-4 h-4" />
+            <span>Assign Weekly Task</span>
+          </Button>
+        </div>
+
+        {taskMsg && (
+          <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-700">
+            {taskMsg}
+          </div>
+        )}
 
         {/* Project & Student Summary */}
         <div className="bg-white rounded-lg border border-slate-200 p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
@@ -132,6 +229,30 @@ export default function GuideProjectDetail() {
           <div>
             <p className="text-xs text-slate-500">Company</p>
             <p className="font-medium text-slate-900 mt-0.5">{project.companyName}</p>
+            {(request?.companyWebsite || request?.companyLinkedin) && (
+              <div className="flex items-center gap-2 mt-1 text-xs">
+                {request.companyWebsite && (
+                  <a
+                    href={request.companyWebsite}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-0.5 text-indigo-600 hover:underline"
+                  >
+                    Website <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+                {request.companyLinkedin && (
+                  <a
+                    href={request.companyLinkedin}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-0.5 text-indigo-600 hover:underline"
+                  >
+                    LinkedIn <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+              </div>
+            )}
           </div>
           <div>
             <p className="text-xs text-slate-500">Allocated Student</p>
@@ -142,6 +263,32 @@ export default function GuideProjectDetail() {
           <div>
             <p className="text-xs text-slate-500">Student Email</p>
             <p className="text-slate-700 mt-0.5">{student?.email || '—'}</p>
+          </div>
+        </div>
+
+        {/* Assigned Weekly Tasks Overview */}
+        <div className="bg-white rounded-lg border border-slate-200 p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-base font-semibold text-slate-900">
+              Assigned Weekly Tasks ({tasks.length})
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {tasks.map((t) => (
+              <div
+                key={t.id}
+                className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70"
+              >
+                <div className="flex items-center justify-between text-xs mb-1.5">
+                  <span className="font-semibold text-indigo-700">Week {t.weekNumber}</span>
+                  <span className="inline-flex items-center gap-1 text-slate-500">
+                    <Calendar className="w-3 h-3" /> {t.dueDate}
+                  </span>
+                </div>
+                <p className="text-sm font-medium text-slate-900">{t.title}</p>
+                <p className="text-xs text-slate-600 mt-1 line-clamp-2">{t.description}</p>
+              </div>
+            ))}
           </div>
         </div>
 
@@ -157,6 +304,105 @@ export default function GuideProjectDetail() {
           />
         </div>
       </div>
+
+      {/* Create Weekly Task Modal */}
+      <Modal
+        isOpen={taskModalOpen}
+        onClose={() => setTaskModalOpen(false)}
+        title={`Assign Weekly Task — ${project.id}`}
+      >
+        <form onSubmit={handleCreateTask} className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
+            <Input
+              label="Week Number"
+              type="number"
+              min="1"
+              max="24"
+              value={taskForm.weekNumber}
+              onChange={(e) => setTaskForm({ ...taskForm, weekNumber: e.target.value })}
+              placeholder="e.g., 4"
+              required
+            />
+            <Input
+              label="Deadline"
+              type="date"
+              value={taskForm.dueDate}
+              onChange={(e) => setTaskForm({ ...taskForm, dueDate: e.target.value })}
+              required
+            />
+          </div>
+          <Input
+            label="Task Title"
+            value={taskForm.title}
+            onChange={(e) => setTaskForm({ ...taskForm, title: e.target.value })}
+            placeholder="e.g., API Integration & Testing"
+            required
+          />
+          <Textarea
+            label="Task Description"
+            value={taskForm.description}
+            onChange={(e) => setTaskForm({ ...taskForm, description: e.target.value })}
+            placeholder="Describe what the student needs to submit..."
+            rows={3}
+            required
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setTaskModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">Assign Task</Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Document Preview Modal */}
+      <Modal
+        isOpen={Boolean(previewTarget)}
+        onClose={() => setPreviewTarget(null)}
+        title={previewTarget ? `Week ${previewTarget.weekNumber} — ${previewTarget.attachmentName}` : ''}
+      >
+        {previewTarget && (
+          <div className="space-y-4">
+            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1">
+              <p className="font-semibold text-slate-800">{previewTarget.taskTitle}</p>
+              <p className="text-slate-600">{previewTarget.summary}</p>
+              <p className="text-slate-500">
+                Submitted on {previewTarget.submittedAt} • {previewTarget.hoursWorked} hrs
+              </p>
+            </div>
+
+            {previewTarget.fileDataUrl && previewTarget.fileDataUrl.startsWith('data:application/pdf') ? (
+              <iframe
+                src={previewTarget.fileDataUrl}
+                title={previewTarget.attachmentName}
+                className="w-full h-80 rounded-lg border border-slate-200"
+              />
+            ) : (
+              <div className="p-6 rounded-lg border border-dashed border-slate-300 text-center space-y-2">
+                <FileText className="w-8 h-8 text-indigo-600 mx-auto" />
+                <p className="text-sm font-medium text-slate-800">
+                  {previewTarget.attachmentName}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {previewTarget.fileDataUrl
+                    ? 'Word documents cannot be previewed inline in the browser. Click Download to open it.'
+                    : 'Sample record preview. Click Download to save a copy.'}
+                </p>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2">
+              <Button variant="secondary" onClick={() => setPreviewTarget(null)}>
+                Close
+              </Button>
+              <Button onClick={() => downloadSubmissionFile(previewTarget)}>
+                <Download className="w-4 h-4" />
+                <span>Download Document</span>
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* Evaluation Modal */}
       <Modal

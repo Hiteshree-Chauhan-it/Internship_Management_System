@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, XCircle, UserPlus } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, XCircle, UserPlus, ExternalLink } from 'lucide-react';
 import Layout from '../../components/Layout';
 import StatusBadge from '../../components/StatusBadge';
 import { Button, Input, Select, Textarea } from '../../components/FormFields';
@@ -107,6 +107,38 @@ export default function AdminRequestDetail() {
               <div>
                 <p className="text-xs text-slate-500">Location</p>
                 <p className="font-medium text-slate-900">{request.location}</p>
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Company Website</p>
+                {request.companyWebsite ? (
+                  <a
+                    href={request.companyWebsite}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline break-all"
+                  >
+                    <span>{request.companyWebsite}</span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                  </a>
+                ) : (
+                  <p className="text-slate-400">Not provided</p>
+                )}
+              </div>
+              <div>
+                <p className="text-xs text-slate-500">Company LinkedIn</p>
+                {request.companyLinkedin ? (
+                  <a
+                    href={request.companyLinkedin}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline break-all"
+                  >
+                    <span>{request.companyLinkedin}</span>
+                    <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                  </a>
+                ) : (
+                  <p className="text-slate-400">Not provided</p>
+                )}
               </div>
               <div>
                 <p className="text-xs text-slate-500">Role / Domain</p>

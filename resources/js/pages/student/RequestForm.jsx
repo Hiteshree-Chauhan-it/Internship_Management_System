@@ -6,15 +6,27 @@ import { Button, Input, Select, Textarea } from '../../components/FormFields';
 import { useAuth } from '../../AuthContext';
 import { api } from '../../api';
 
+function isValidHttpUrl(value) {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 export default function StudentRequestForm() {
   const { user } = useAuth();
   const [requests, setRequests] = useState([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
+  const [errors, setErrors] = useState({});
 
   const [form, setForm] = useState({
     companyName: '',
+    companyWebsite: '',
+    companyLinkedin: '',
     location: '',
     roleTitle: '',
     duration: '16 Weeks',
@@ -37,18 +49,52 @@ export default function StudentRequestForm() {
   }, [user.id]);
 
   const handleChange = (e) => {
-    setForm((prev) => ({ ...prev, [e.target.name]: e.target.value }));
+    const { name, value } = e.target;
+    setForm((prev) => ({ ...prev, [name]: value }));
+    if (errors[name]) {
+      setErrors((prev) => ({ ...prev, [name]: '' }));
+    }
+  };
+
+  const validateForm = () => {
+    const nextErrors = {};
+    const website = form.companyWebsite.trim();
+    const linkedin = form.companyLinkedin.trim();
+
+    if (!website || !isValidHttpUrl(website)) {
+      nextErrors.companyWebsite = 'Please enter a valid URL starting with https:// or http://';
+    }
+
+    if (!linkedin || !isValidHttpUrl(linkedin)) {
+      nextErrors.companyLinkedin = 'Please enter a valid LinkedIn URL starting with https://';
+    } else {
+      const host = new URL(linkedin).hostname.toLowerCase();
+      if (!host.includes('linkedin.com')) {
+        nextErrors.companyLinkedin = 'URL must be a valid linkedin.com company or profile link.';
+      }
+    }
+
+    setErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (!validateForm()) return;
+
     setSubmitting(true);
     setSuccessMsg('');
     try {
-      await api.submitInternshipRequest(user, form);
+      await api.submitInternshipRequest(user, {
+        ...form,
+        companyWebsite: form.companyWebsite.trim(),
+        companyLinkedin: form.companyLinkedin.trim(),
+      });
       setSuccessMsg('Internship request submitted for Admin verification.');
       setForm({
         companyName: '',
+        companyWebsite: '',
+        companyLinkedin: '',
         location: '',
         roleTitle: '',
         duration: '16 Weeks',
@@ -58,6 +104,7 @@ export default function StudentRequestForm() {
         offerLetterRef: '',
         description: '',
       });
+      setErrors({});
       await loadData();
     } finally {
       setSubmitting(false);
@@ -121,6 +168,26 @@ export default function StudentRequestForm() {
               value={form.location}
               onChange={handleChange}
               placeholder="e.g., Pune, MH"
+              required
+            />
+            <Input
+              label="Company Website URL"
+              name="companyWebsite"
+              type="url"
+              value={form.companyWebsite}
+              onChange={handleChange}
+              placeholder="https://www.company.com"
+              error={errors.companyWebsite}
+              required
+            />
+            <Input
+              label="Company LinkedIn URL"
+              name="companyLinkedin"
+              type="url"
+              value={form.companyLinkedin}
+              onChange={handleChange}
+              placeholder="https://www.linkedin.com/company/company-name"
+              error={errors.companyLinkedin}
               required
             />
             <Input

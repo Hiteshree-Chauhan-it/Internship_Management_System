@@ -43,7 +43,42 @@ export default function AdminRequests() {
         </div>
       ),
     },
-    { key: 'companyName', label: 'Company' },
+    {
+      key: 'companyName',
+      label: 'Company',
+      render: (row) => (
+        <div>
+          <p className="font-medium text-slate-900">{row.companyName}</p>
+          {(row.companyWebsite || row.companyLinkedin) && (
+            <div className="flex items-center gap-2 mt-0.5 text-xs">
+              {row.companyWebsite && (
+                <a
+                  href={row.companyWebsite}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-indigo-600 hover:underline"
+                >
+                  Website
+                </a>
+              )}
+              {row.companyWebsite && row.companyLinkedin && (
+                <span className="text-slate-300">•</span>
+              )}
+              {row.companyLinkedin && (
+                <a
+                  href={row.companyLinkedin}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-indigo-600 hover:underline"
+                >
+                  LinkedIn
+                </a>
+              )}
+            </div>
+          )}
+        </div>
+      ),
+    },
     { key: 'roleTitle', label: 'Role' },
     { key: 'duration', label: 'Duration' },
     {

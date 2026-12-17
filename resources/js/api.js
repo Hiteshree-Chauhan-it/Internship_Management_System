@@ -113,6 +113,8 @@ const initialData = {
             rollNo: 'CE2023014',
             department: 'Computer Engineering',
             companyName: 'Infosys Ltd.',
+            companyWebsite: 'https://www.infosys.com',
+            companyLinkedin: 'https://www.linkedin.com/company/infosys',
             location: 'Pune, MH',
             roleTitle: 'Full Stack Developer Intern',
             duration: '16 Weeks',
@@ -133,6 +135,8 @@ const initialData = {
             rollNo: 'IT2023029',
             department: 'Information Technology',
             companyName: 'Zoho Corporation',
+            companyWebsite: 'https://www.zoho.com',
+            companyLinkedin: 'https://www.linkedin.com/company/zoho',
             location: 'Chennai, TN',
             roleTitle: 'Cloud & Analytics Intern',
             duration: '16 Weeks',
@@ -153,6 +157,8 @@ const initialData = {
             rollNo: 'CE2023041',
             department: 'Computer Engineering',
             companyName: 'TCS Innovation Labs',
+            companyWebsite: 'https://www.tcs.com',
+            companyLinkedin: 'https://www.linkedin.com/company/tata-consultancy-services',
             location: 'Mumbai, MH',
             roleTitle: 'Software Engineering Intern',
             duration: '16 Weeks',
@@ -173,6 +179,8 @@ const initialData = {
             rollNo: 'EC2023018',
             department: 'Electronics & Comm.',
             companyName: 'Bosch India',
+            companyWebsite: 'https://www.bosch.in',
+            companyLinkedin: 'https://www.linkedin.com/company/bosch-india',
             location: 'Bengaluru, KA',
             roleTitle: 'Embedded Firmware Intern',
             duration: '16 Weeks',
@@ -193,6 +201,8 @@ const initialData = {
             rollNo: 'CE2023041',
             department: 'Computer Engineering',
             companyName: 'Local Web Studio',
+            companyWebsite: 'https://localwebstudio.example.com',
+            companyLinkedin: 'https://www.linkedin.com/company/local-web-studio',
             location: 'Nagpur, MH',
             roleTitle: 'WordPress Intern',
             duration: '6 Weeks',
@@ -384,7 +394,20 @@ function loadStore() {
             localStorage.setItem(STORAGE_KEY, JSON.stringify(initialData));
             return structuredClone(initialData);
         }
-        return JSON.parse(raw);
+        const parsed = JSON.parse(raw);
+        // Safely backfill new fields onto existing stored requests without removing user data
+        if (Array.isArray(parsed.internshipRequests)) {
+            const sampleById = new Map(initialData.internshipRequests.map((r) => [r.id, r]));
+            parsed.internshipRequests = parsed.internshipRequests.map((r) => {
+                const sample = sampleById.get(r.id);
+                return {
+                    companyWebsite: sample?.companyWebsite || '',
+                    companyLinkedin: sample?.companyLinkedin || '',
+                    ...r,
+                };
+            });
+        }
+        return parsed;
     } catch {
         return structuredClone(initialData);
     }
@@ -451,7 +474,9 @@ export const api = {
         const project = store.projects.find((p) => p.studentId === studentId) || null;
         const guide = project ? store.users.find((u) => u.id === project.guideId) || null : null;
         const submissions = store.submissions.filter((s) => s.studentId === studentId);
-        const tasks = store.weeklyTasks;
+        const tasks = store.weeklyTasks
+            .filter((t) => !t.projectId || (project && t.projectId === project.id))
+            .sort((a, b) => a.weekNumber - b.weekNumber);
         return { requests, project, guide, submissions, tasks };
     },
 
@@ -640,9 +665,30 @@ export const api = {
 
     async addWeeklyTask(task) {
         const store = loadStore();
-        const newTask = { id: Date.now(), ...task, weekNumber: Number(task.weekNumber) };
+        const newTask = {
+            id: Date.now(),
+            ...task,
+            weekNumber: Number(task.weekNumber),
+            projectId: task.projectId || null,
+        };
         store.weeklyTasks.push(newTask);
         store.weeklyTasks.sort((a, b) => a.weekNumber - b.weekNumber);
+
+        if (newTask.projectId) {
+            const project = store.projects.find((p) => p.id === newTask.projectId);
+            if (project) {
+                store.notifications.unshift({
+                    id: Date.now() + 1,
+                    role: 'student',
+                    userId: project.studentId,
+                    title: `New Week ${newTask.weekNumber} Task Assigned`,
+                    message: `${newTask.title} (Due: ${newTask.dueDate})`,
+                    createdAt: 'Just now',
+                    read: false,
+                });
+            }
+        }
+
         saveStore(store);
         return newTask;
     },
@@ -667,8 +713,14 @@ export const api = {
         const store = loadStore();
         const project = store.projects.find((p) => p.id === projectId);
         const student = project ? store.users.find((u) => u.id === project.studentId) : null;
+        const request = project
+            ? store.internshipRequests.find((r) => r.projectId === project.id) || null
+            : null;
         const submissions = store.submissions.filter((s) => s.projectId === projectId);
-        return { project, student, submissions };
+        const tasks = store.weeklyTasks
+            .filter((t) => !t.projectId || t.projectId === projectId)
+            .sort((a, b) => a.weekNumber - b.weekNumber);
+        return { project, student, request, submissions, tasks };
     },
 
     async evaluateSubmission(submissionId, marks, guideFeedback) {

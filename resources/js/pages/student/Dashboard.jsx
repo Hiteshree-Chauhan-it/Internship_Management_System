@@ -47,6 +47,9 @@ export default function StudentDashboard() {
 
   const latestRequest = data?.requests?.[0];
   const { project = null, guide = null, submissions = [] } = data || {};
+  const completedWeeks = project?.completedWeeksCount ?? new Set(submissions.map((s) => s.weekNumber)).size;
+  const minRequiredWeeks = project?.minRequiredWeeks ?? 5;
+  const progressPct = Math.min(100, Math.round((completedWeeks / minRequiredWeeks) * 100));
 
   return (
     <Layout title="Student Dashboard">
@@ -97,9 +100,9 @@ export default function StudentDashboard() {
             accent="emerald"
           />
           <StatCard
-            title="Reports Submitted"
-            value={submissions.length}
-            subtitle={`${submissions.filter((s) => s.status === 'evaluated').length} evaluated`}
+            title="Weekly Progress"
+            value={`${completedWeeks} / ${minRequiredWeeks} Weeks`}
+            subtitle={`${submissions.filter((s) => s.status === 'evaluated').length} reviewed • ${submissions.filter((s) => s.status === 'revision_required').length} revision`}
             icon={ClipboardList}
             accent="amber"
           />
@@ -176,6 +179,28 @@ export default function StudentDashboard() {
                 <div className="flex items-center justify-between py-2 border-b border-slate-100">
                   <span className="text-slate-500">Project Title</span>
                   <span className="font-medium text-slate-900">{project.title}</span>
+                </div>
+                <div className="flex items-center justify-between py-2 border-b border-slate-100">
+                  <span className="text-slate-500">Overall Work Mode</span>
+                  {project.workMode ? (
+                    <StatusBadge status={project.workMode} />
+                  ) : (
+                    <span className="text-slate-400">Not set yet</span>
+                  )}
+                </div>
+                <div className="py-2 border-b border-slate-100">
+                  <div className="flex items-center justify-between text-xs mb-1.5">
+                    <span className="text-slate-500">Minimum 5-Week Report Progress</span>
+                    <span className="font-semibold text-slate-800">
+                      {completedWeeks} / {minRequiredWeeks} weeks
+                    </span>
+                  </div>
+                  <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${completedWeeks >= minRequiredWeeks ? 'bg-emerald-600' : 'bg-indigo-600'}`}
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
                 </div>
                 <div className="flex items-center justify-between py-2 border-b border-slate-100">
                   <span className="text-slate-500">Faculty Guide</span>

@@ -9,6 +9,7 @@ import {
   ExternalLink,
   Calendar,
   FileText,
+  RotateCcw,
 } from 'lucide-react';
 import Layout from '../../components/Layout';
 import DataTable from '../../components/DataTable';
@@ -16,14 +17,6 @@ import StatusBadge from '../../components/StatusBadge';
 import Modal from '../../components/Modal';
 import { Button, Input, Textarea } from '../../components/FormFields';
 import { api } from '../../api';
-
-async function downloadSubmissionFile(sub, onError) {
-  try {
-    await api.downloadSubmission(sub.id, sub.attachmentName);
-  } catch (err) {
-    if (onError) onError(err.message || 'Failed to download document.');
-  }
-}
 
 export default function GuideProjectDetail() {
   const { id } = useParams();
@@ -33,16 +26,20 @@ export default function GuideProjectDetail() {
   const [submissions, setSubmissions] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
 
   // Evaluation modal state
   const [evalTarget, setEvalTarget] = useState(null);
   const [marks, setMarks] = useState('');
   const [feedback, setFeedback] = useState('');
 
+  // Request Revision modal state
+  const [revisionTarget, setRevisionTarget] = useState(null);
+  const [revisionReason, setRevisionReason] = useState('');
+
   // Document preview modal state
   const [previewTarget, setPreviewTarget] = useState(null);
   const [previewUrl, setPreviewUrl] = useState('');
-  const [previewLoading, setPreviewLoading] = useState(false);
 
   // Create weekly task modal state
   const [taskModalOpen, setTaskModalOpen] = useState(false);
@@ -53,10 +50,10 @@ export default function GuideProjectDetail() {
     dueDate: '',
   });
   const [taskMsg, setTaskMsg] = useState('');
-  const [errorMsg, setErrorMsg] = useState('');
 
   const loadData = async () => {
     setLoading(true);
+    setErrorMsg('');
     try {
       const res = await api.getGuideProjectDetail(id);
       setProject(res.project);
@@ -65,7 +62,7 @@ export default function GuideProjectDetail() {
       setSubmissions(res.submissions || []);
       setTasks(res.tasks || []);
     } catch (err) {
-      setErrorMsg(err.message || 'Failed to load project details.');
+      setErrorMsg(err.message || 'Could not load project details.');
     } finally {
       setLoading(false);
     }
@@ -88,9 +85,29 @@ export default function GuideProjectDetail() {
     try {
       await api.evaluateSubmission(evalTarget.id, marks, feedback);
       setEvalTarget(null);
+      setTaskMsg(`Week ${evalTarget.weekNumber} (Rev ${evalTarget.revisionNumber || 1}) evaluated.`);
       await loadData();
     } catch (err) {
       setErrorMsg(err.message || 'Failed to save evaluation.');
+    }
+  };
+
+  const openRevision = (sub) => {
+    setRevisionTarget(sub);
+    setRevisionReason(sub.revisionReason || '');
+  };
+
+  const handleRequestRevision = async (e) => {
+    e.preventDefault();
+    if (!revisionTarget) return;
+    setErrorMsg('');
+    try {
+      await api.requestRevision(revisionTarget.id, revisionReason);
+      setRevisionTarget(null);
+      setTaskMsg(`Revision requested for Week ${revisionTarget.weekNumber}. Student has been notified.`);
+      await loadData();
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to request revision.');
     }
   };
 
@@ -108,44 +125,63 @@ export default function GuideProjectDetail() {
       setTaskModalOpen(false);
       await loadData();
     } catch (err) {
-      setErrorMsg(err.message || 'Failed to assign weekly task.');
+      setErrorMsg(err.message || 'Failed to assign task.');
     }
   };
 
-  const openPreview = async (sub) => {
+  const handleViewDocument = async (sub) => {
     setPreviewTarget(sub);
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-      setPreviewUrl('');
-    }
-    const isPdf = (sub.attachmentName || '').toLowerCase().endsWith('.pdf') || sub.fileType === 'application/pdf';
-    if (!isPdf) return;
-    setPreviewLoading(true);
-    try {
-      const res = await api.fetchSubmissionPreviewUrl(sub.id);
-      setPreviewUrl(res.url);
-    } catch (err) {
-      setErrorMsg(err.message || 'Failed to load PDF preview.');
-    } finally {
-      setPreviewLoading(false);
+    setPreviewUrl('');
+    if (sub.fileType === 'application/pdf' || (sub.attachmentName || '').toLowerCase().endsWith('.pdf')) {
+      try {
+        const blobUrl = await api.fetchSubmissionBlobUrl(sub.id, true);
+        setPreviewUrl(blobUrl);
+      } catch {
+        setPreviewUrl('');
+      }
     }
   };
 
   const closePreview = () => {
     if (previewUrl) {
       URL.revokeObjectURL(previewUrl);
-      setPreviewUrl('');
     }
+    setPreviewUrl('');
     setPreviewTarget(null);
+  };
+
+  const handleDownload = async (sub) => {
+    try {
+      const blobUrl = await api.fetchSubmissionBlobUrl(sub.id, false);
+      const a = document.createElement('a');
+      a.href = blobUrl;
+      a.download = sub.attachmentName || `Week${sub.weekNumber}_Report.pdf`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 1000);
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not download the file.');
+    }
   };
 
   const columns = [
     {
       key: 'weekNumber',
-      label: 'Week',
-      render: (row) => <span className="font-semibold">Week {row.weekNumber}</span>,
+      label: 'Week & Rev',
+      render: (row) => (
+        <div className="space-y-1">
+          <span className="font-semibold text-slate-900 block">Week {row.weekNumber}</span>
+          <span className="inline-block text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+            Rev {row.revisionNumber || 1}
+          </span>
+        </div>
+      ),
     },
     { key: 'taskTitle', label: 'Task' },
+    {
+      key: 'workMode',
+      label: 'Work Mode',
+      render: (row) => <StatusBadge status={row.workMode || 'online'} />,
+    },
     {
       key: 'summary',
       label: 'Remarks & Document',
@@ -155,6 +191,11 @@ export default function GuideProjectDetail() {
           <p className="text-xs text-slate-500">
             {row.hoursWorked} hrs • <span className="font-medium">{row.attachmentName}</span>
           </p>
+          {row.status === 'revision_required' && row.revisionReason && (
+            <p className="text-xs text-rose-600 line-clamp-2">
+              Revision: {row.revisionReason}
+            </p>
+          )}
         </div>
       ),
     },
@@ -163,11 +204,11 @@ export default function GuideProjectDetail() {
       label: 'Document',
       render: (row) => (
         <div className="flex items-center gap-1.5">
-          <Button size="sm" variant="secondary" onClick={() => openPreview(row)}>
+          <Button size="sm" variant="secondary" onClick={() => handleViewDocument(row)}>
             <Eye className="w-3.5 h-3.5" />
             <span>View</span>
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => downloadSubmissionFile(row, setErrorMsg)}>
+          <Button size="sm" variant="ghost" onClick={() => handleDownload(row)}>
             <Download className="w-3.5 h-3.5" />
           </Button>
         </div>
@@ -192,12 +233,18 @@ export default function GuideProjectDetail() {
     },
     {
       key: 'actions',
-      label: 'Evaluation',
+      label: 'Actions',
       render: (row) => (
-        <Button size="sm" variant="secondary" onClick={() => openEvaluation(row)}>
-          <Award className="w-3.5 h-3.5" />
-          <span>{row.status === 'evaluated' ? 'Edit Marks' : 'Evaluate'}</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button size="sm" variant="secondary" onClick={() => openEvaluation(row)}>
+            <Award className="w-3.5 h-3.5" />
+            <span>{row.status === 'evaluated' ? 'Edit Marks' : 'Evaluate'}</span>
+          </Button>
+          <Button size="sm" variant="danger" onClick={() => openRevision(row)}>
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Request Revision</span>
+          </Button>
+        </div>
       ),
     },
   ];
@@ -214,7 +261,7 @@ export default function GuideProjectDetail() {
     return (
       <Layout title="Project Not Found">
         <div className="bg-white rounded-lg border border-slate-200 p-8 text-center">
-          <p className="text-sm text-slate-600">Project not found.</p>
+          <p className="text-sm text-slate-600">{errorMsg || 'Project not found.'}</p>
         </div>
       </Layout>
     );
@@ -251,7 +298,7 @@ export default function GuideProjectDetail() {
         )}
 
         {/* Project & Student Summary */}
-        <div className="bg-white rounded-lg border border-slate-200 p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-sm">
+        <div className="bg-white rounded-lg border border-slate-200 p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 text-sm">
           <div>
             <p className="text-xs text-slate-500">Project ID & Title</p>
             <p className="font-semibold text-slate-900 mt-0.5">
@@ -291,10 +338,26 @@ export default function GuideProjectDetail() {
             <p className="font-medium text-slate-900 mt-0.5">
               {student?.name || project.studentName} ({project.rollNo})
             </p>
+            <p className="text-xs text-slate-500 mt-0.5">{student?.email || '—'}</p>
           </div>
           <div>
-            <p className="text-xs text-slate-500">Student Email</p>
-            <p className="text-slate-700 mt-0.5">{student?.email || '—'}</p>
+            <p className="text-xs text-slate-500">Overall Work Mode</p>
+            <div className="mt-1">
+              {project.workMode ? (
+                <StatusBadge status={project.workMode} />
+              ) : (
+                <span className="text-slate-400">Not set</span>
+              )}
+            </div>
+          </div>
+          <div>
+            <p className="text-xs text-slate-500">Weekly Report Progress</p>
+            <p className="font-semibold text-slate-900 mt-0.5">
+              {project.completedWeeksCount ?? 0} / {project.minRequiredWeeks ?? 5} weeks
+            </p>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {project.isEligibleForCompletion ? 'Clearance eligible' : 'Minimum 5 required'}
+            </p>
           </div>
         </div>
 
@@ -327,7 +390,7 @@ export default function GuideProjectDetail() {
         {/* Submitted Reports & Evaluation */}
         <div>
           <h2 className="text-base font-semibold text-slate-900 mb-3">
-            Weekly Reports Submitted by Student
+            Weekly Reports & Revision History ({submissions.length})
           </h2>
           <DataTable
             columns={columns}
@@ -349,7 +412,7 @@ export default function GuideProjectDetail() {
               label="Week Number"
               type="number"
               min="1"
-              max="24"
+              max="52"
               value={taskForm.weekNumber}
               onChange={(e) => setTaskForm({ ...taskForm, weekNumber: e.target.value })}
               placeholder="e.g., 4"
@@ -391,7 +454,7 @@ export default function GuideProjectDetail() {
       <Modal
         isOpen={Boolean(previewTarget)}
         onClose={closePreview}
-        title={previewTarget ? `Week ${previewTarget.weekNumber} — ${previewTarget.attachmentName}` : ''}
+        title={previewTarget ? `Week ${previewTarget.weekNumber} (Rev ${previewTarget.revisionNumber || 1}) — ${previewTarget.attachmentName}` : ''}
       >
         {previewTarget && (
           <div className="space-y-4">
@@ -399,13 +462,11 @@ export default function GuideProjectDetail() {
               <p className="font-semibold text-slate-800">{previewTarget.taskTitle}</p>
               <p className="text-slate-600">{previewTarget.summary}</p>
               <p className="text-slate-500">
-                Submitted on {previewTarget.submittedAt} • {previewTarget.hoursWorked} hrs
+                Submitted on {previewTarget.submittedAt} • {previewTarget.hoursWorked} hrs • Mode: {(previewTarget.workMode || 'online').toUpperCase()}
               </p>
             </div>
 
-            {previewLoading ? (
-              <div className="p-8 text-center text-sm text-slate-500">Loading document preview...</div>
-            ) : previewUrl ? (
+            {previewUrl ? (
               <iframe
                 src={previewUrl}
                 title={previewTarget.attachmentName}
@@ -418,7 +479,7 @@ export default function GuideProjectDetail() {
                   {previewTarget.attachmentName}
                 </p>
                 <p className="text-xs text-slate-500">
-                  Word documents cannot be previewed inline in the browser. Click Download to open it.
+                  Click Download Document to open this file locally.
                 </p>
               </div>
             )}
@@ -427,7 +488,7 @@ export default function GuideProjectDetail() {
               <Button variant="secondary" onClick={closePreview}>
                 Close
               </Button>
-              <Button onClick={() => downloadSubmissionFile(previewTarget, setErrorMsg)}>
+              <Button onClick={() => handleDownload(previewTarget)}>
                 <Download className="w-4 h-4" />
                 <span>Download Document</span>
               </Button>
@@ -440,7 +501,7 @@ export default function GuideProjectDetail() {
       <Modal
         isOpen={Boolean(evalTarget)}
         onClose={() => setEvalTarget(null)}
-        title={`Evaluate Week ${evalTarget?.weekNumber || ''} Report`}
+        title={`Evaluate Week ${evalTarget?.weekNumber || ''} (Rev ${evalTarget?.revisionNumber || 1})`}
       >
         {evalTarget && (
           <form onSubmit={handleEvaluate} className="space-y-4">
@@ -472,6 +533,38 @@ export default function GuideProjectDetail() {
                 Cancel
               </Button>
               <Button type="submit">Save Evaluation</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* Request Revision Modal */}
+      <Modal
+        isOpen={Boolean(revisionTarget)}
+        onClose={() => setRevisionTarget(null)}
+        title={`Request Revision — Week ${revisionTarget?.weekNumber || ''} (Rev ${revisionTarget?.revisionNumber || 1})`}
+      >
+        {revisionTarget && (
+          <form onSubmit={handleRequestRevision} className="space-y-4">
+            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1">
+              <p className="font-semibold text-slate-800">{revisionTarget.taskTitle}</p>
+              <p className="text-slate-600">File: {revisionTarget.attachmentName}</p>
+            </div>
+            <Textarea
+              label="Revision Reason / Feedback for Student"
+              value={revisionReason}
+              onChange={(e) => setRevisionReason(e.target.value)}
+              placeholder="Explain what needs to be updated or corrected in the revised submission..."
+              rows={4}
+              required
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setRevisionTarget(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="danger">
+                Send Revision Request
+              </Button>
             </div>
           </form>
         )}

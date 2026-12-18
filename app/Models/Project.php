@@ -67,9 +67,56 @@ class Project extends Model
         return $this->hasMany(Submission::class)->orderByDesc('submitted_at');
     }
 
+    public function getWeeklyModes(): array
+    {
+        $this->loadMissing('submissions');
+
+        $latestByWeek = [];
+        foreach ($this->submissions->sortBy('id') as $sub) {
+            $latestByWeek[(int) $sub->week_number] = $sub->work_mode ?? Submission::WORK_MODE_ONLINE;
+        }
+        ksort($latestByWeek);
+
+        $result = [];
+        foreach ($latestByWeek as $week => $mode) {
+            $result[] = ['weekNumber' => $week, 'workMode' => $mode];
+        }
+
+        return $result;
+    }
+
+    public function computeWorkMode(): ?string
+    {
+        $weeklyModes = $this->getWeeklyModes();
+        if (empty($weeklyModes)) {
+            return null;
+        }
+
+        $uniqueModes = array_values(array_unique(array_column($weeklyModes, 'workMode')));
+
+        if (in_array(Submission::WORK_MODE_HYBRID, $uniqueModes, true) || count($uniqueModes) > 1) {
+            return Submission::WORK_MODE_HYBRID;
+        }
+
+        return $uniqueModes[0];
+    }
+
+    public function completedWeeksCount(): int
+    {
+        $this->loadMissing('submissions');
+
+        return $this->submissions
+            ->pluck('week_number')
+            ->unique()
+            ->count();
+    }
+
     public function toFrontendArray(): array
     {
-        $this->loadMissing(['student.studentProfile', 'guide', 'company', 'internshipRequest']);
+        $this->loadMissing(['student.studentProfile', 'guide', 'company', 'internshipRequest', 'submissions']);
+
+        $completedWeeks = $this->completedWeeksCount();
+        $minRequiredWeeks = (int) config('internship.min_weekly_reports', 5);
 
         return [
             'id' => $this->project_code,
@@ -85,6 +132,11 @@ class Project extends Model
             'guideId' => $this->guide_id,
             'guideName' => $this->guide?->name ?? '',
             'status' => $this->status,
+            'workMode' => $this->computeWorkMode(),
+            'weeklyModes' => $this->getWeeklyModes(),
+            'completedWeeksCount' => $completedWeeks,
+            'minRequiredWeeks' => $minRequiredWeeks,
+            'isEligibleForCompletion' => $completedWeeks >= $minRequiredWeeks,
             'allocatedAt' => ($this->allocated_at ?? $this->created_at)?->format('Y-m-d') ?? '',
         ];
     }

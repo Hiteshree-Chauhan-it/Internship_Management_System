@@ -57,6 +57,21 @@ export default function GuideProjects() {
       ),
     },
     {
+      key: 'workMode',
+      label: 'Work Mode',
+      render: (row) =>
+        row.workMode ? <StatusBadge status={row.workMode} /> : <span className="text-slate-400">—</span>,
+    },
+    {
+      key: 'progress',
+      label: 'Weeks',
+      render: (row) => (
+        <span className="text-xs font-medium text-slate-700">
+          {row.completedWeeksCount ?? 0} / {row.minRequiredWeeks ?? 5}
+        </span>
+      ),
+    },
+    {
       key: 'status',
       label: 'Status',
       render: (row) => <StatusBadge status={row.status} />,

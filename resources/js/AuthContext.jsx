@@ -1,89 +1,50 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { api, clearStoredAuth, getStoredToken } from './api';
+import React, { createContext, useContext, useState } from 'react';
+import { api } from './api';
 
 const AuthContext = createContext(null);
 const USER_STORAGE_KEY = 'ims_current_user';
 
 export function AuthProvider({ children }) {
-    const [user, setUser] = useState(() => {
-        try {
-            if (!getStoredToken()) return null;
-            const saved = localStorage.getItem(USER_STORAGE_KEY);
-            return saved ? JSON.parse(saved) : null;
-        } catch {
-            return null;
-        }
-    });
-    const [authLoading, setAuthLoading] = useState(() => Boolean(getStoredToken()));
+  const [user, setUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem(USER_STORAGE_KEY);
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
 
-    useEffect(() => {
-        let active = true;
-        const token = getStoredToken();
+  const login = async (email, password = 'password123') => {
+    const loggedInUser = await api.login(email, password);
+    setUser(loggedInUser);
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(loggedInUser));
+    return loggedInUser;
+  };
 
-        if (!token) {
-            setAuthLoading(false);
-            return;
-        }
+  const loginAsRole = async (role) => {
+    const loggedInUser = await api.loginByRole(role);
+    setUser(loggedInUser);
+    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(loggedInUser));
+    return loggedInUser;
+  };
 
-        api.getCurrentUser()
-            .then((freshUser) => {
-                if (active) {
-                    setUser(freshUser);
-                }
-            })
-            .catch(() => {
-                if (active) {
-                    clearStoredAuth();
-                    setUser(null);
-                }
-            })
-            .finally(() => {
-                if (active) {
-                    setAuthLoading(false);
-                }
-            });
+  const logout = async () => {
+    await api.logout();
+    setUser(null);
+    localStorage.removeItem(USER_STORAGE_KEY);
+  };
 
-        return () => {
-            active = false;
-        };
-    }, []);
-
-    useEffect(() => {
-        const handleUnauthorized = () => {
-            setUser(null);
-        };
-        window.addEventListener('ims:unauthorized', handleUnauthorized);
-        return () => window.removeEventListener('ims:unauthorized', handleUnauthorized);
-    }, []);
-
-    const login = async (email, password) => {
-        const loggedInUser = await api.login(email, password);
-        setUser(loggedInUser);
-        return loggedInUser;
-    };
-
-    const loginAsRole = async (role) => {
-        const loggedInUser = await api.loginByRole(role);
-        setUser(loggedInUser);
-        return loggedInUser;
-    };
-
-    const logout = async () => {
-        await api.logout();
-        setUser(null);
-    };
-
-    return (
-        <AuthContext.Provider value={{ user, authLoading, login, loginAsRole, logout }}>
-            {children}
-        </AuthContext.Provider>
-    );
+  return (
+    <AuthContext.Provider value={{ user, login, loginAsRole, logout }}>
+      {children}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth() {
-    const ctx = useContext(AuthContext);
-    if (!ctx) {
-        throw new Error('useAuth must be used inside an AuthProvider');
-    }
-    return ctx;
+  const ctx = useContext(AuthContext);
+  if (!ctx) {
+    throw new Error('useAuth must be used inside an AuthProvider');
+  }
+  return ctx;
 }

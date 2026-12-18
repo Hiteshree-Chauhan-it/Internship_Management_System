@@ -237,6 +237,53 @@ class AdminProjectController extends Controller
         ]);
     }
 
+    public function completeProject(Request $request, string $id): JsonResponse
+    {
+        $project = $this->resolveProject($id);
+        if (! $project) {
+            return response()->json(['message' => 'Project not found.'], 404);
+        }
+
+        $minWeeks = (int) config('internship.min_weekly_reports', 5);
+        $completedWeeks = $project->completedWeeksCount();
+
+        if ($completedWeeks < $minWeeks) {
+            return response()->json([
+                'message' => "Cannot grant final clearance. Student has submitted {$completedWeeks}/{$minWeeks} distinct weekly reports.",
+            ], 422);
+        }
+
+        $admin = $request->user();
+
+        DB::transaction(function () use ($project, $admin) {
+            $project->update([
+                'status' => Project::STATUS_COMPLETED,
+            ]);
+
+            Notification::create([
+                'user_id' => $project->student_id,
+                'title' => 'Internship Completed & Cleared',
+                'message' => "Your internship project {$project->project_code} has been marked completed.",
+            ]);
+
+            Notification::create([
+                'user_id' => $project->guide_id,
+                'title' => 'Project Marked Completed',
+                'message' => "Project {$project->project_code} has been cleared and marked completed.",
+            ]);
+
+            ActivityLog::record(
+                $admin->id,
+                'project_completed',
+                "Marked project {$project->project_code} as completed."
+            );
+        });
+
+        return response()->json([
+            'project' => $project->fresh(['student.studentProfile', 'guide', 'company', 'internshipRequest', 'submissions'])->toFrontendArray(),
+        ]);
+    }
+
     private function resolveProject(string $identifier): ?Project
     {
         if (ctype_digit($identifier)) {

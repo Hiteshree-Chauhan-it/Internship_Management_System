@@ -9,28 +9,27 @@ import {
   Award,
   Download,
   ChevronRight,
+  AlertTriangle,
 } from 'lucide-react';
 import Layout from '../../components/Layout';
 import StatusBadge from '../../components/StatusBadge';
-import { Button, Input, Textarea } from '../../components/FormFields';
+import { Button, Input, Select, Textarea } from '../../components/FormFields';
 import { useAuth } from '../../AuthContext';
 import { api } from '../../api';
 
 const ALLOWED_EXTENSIONS = ['.pdf', '.doc', '.docx'];
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
 
+const WORK_MODE_OPTIONS = [
+  { value: 'online', label: 'Online (Remote)' },
+  { value: 'offline', label: 'Offline (On-Site)' },
+  { value: 'hybrid', label: 'Hybrid' },
+];
+
 function getTaskStatus(taskSubmissions) {
   if (!taskSubmissions || taskSubmissions.length === 0) return 'pending';
   const latest = taskSubmissions[0];
   return latest.status === 'evaluated' ? 'reviewed' : latest.status;
-}
-
-async function downloadSubmissionFile(sub, onError) {
-  try {
-    await api.downloadSubmission(sub.id, sub.attachmentName);
-  } catch (err) {
-    if (onError) onError(err.message || 'Unable to download report.');
-  }
 }
 
 export default function StudentReports() {
@@ -42,6 +41,7 @@ export default function StudentReports() {
 
   const [selectedTask, setSelectedTask] = useState(null);
   const [selectedFile, setSelectedFile] = useState(null);
+  const [workMode, setWorkMode] = useState('online');
   const [remarks, setRemarks] = useState('');
   const [hoursWorked, setHoursWorked] = useState('40');
   const [error, setError] = useState('');
@@ -50,25 +50,25 @@ export default function StudentReports() {
 
   const loadData = async () => {
     setLoading(true);
-    try {
-      const res = await api.getStudentDashboard(user.id);
-      setProject(res.project);
-      setTasks(res.tasks || []);
-      setSubmissions(res.submissions || []);
-    } catch (err) {
-      setError(err.message || 'Failed to load weekly tasks.');
-    } finally {
-      setLoading(false);
-    }
+    const res = await api.getStudentDashboard(user.id);
+    setProject(res.project);
+    setTasks(res.tasks || []);
+    setSubmissions(res.submissions || []);
+    setLoading(false);
   };
 
   useEffect(() => {
     loadData();
   }, [user.id]);
 
+  const submissionsForTask = (weekNumber) =>
+    submissions.filter((s) => Number(s.weekNumber) === Number(weekNumber));
+
   const openTask = (task) => {
+    const existing = submissionsForTask(task.weekNumber);
     setSelectedTask(task);
     setSelectedFile(null);
+    setWorkMode(existing[0]?.workMode || 'online');
     setRemarks('');
     setHoursWorked('40');
     setError('');
@@ -118,11 +118,11 @@ export default function StudentReports() {
         weekNumber: selectedTask.weekNumber,
         taskTitle: selectedTask.title,
         hoursWorked: Number(hoursWorked),
+        workMode,
         file: selectedFile,
         summary: remarks.trim(),
-        challenges: '',
       });
-      setSuccess(`Week ${selectedTask.weekNumber} work submitted successfully.`);
+      setSuccess(`Week ${selectedTask.weekNumber} report submitted successfully.`);
       setSelectedFile(null);
       setRemarks('');
       await loadData();
@@ -133,8 +133,35 @@ export default function StudentReports() {
     }
   };
 
-  const submissionsForTask = (weekNumber) =>
-    submissions.filter((s) => Number(s.weekNumber) === Number(weekNumber));
+  const handleUpdateWorkMode = async (submissionId, nextMode) => {
+    setError('');
+    setSuccess('');
+    try {
+      await api.updateSubmissionWorkMode(submissionId, nextMode);
+      setSuccess(`Updated weekly work mode to ${nextMode.toUpperCase()}.`);
+      await loadData();
+    } catch (err) {
+      setError(err.message || 'Failed to update work mode.');
+    }
+  };
+
+  const handleDownload = async (sub) => {
+    try {
+      const url = await api.fetchSubmissionBlobUrl(sub.id, false);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = sub.attachmentName || `Week${sub.weekNumber}_Report.pdf`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setError(err.message || 'Unable to download file.');
+    }
+  };
+
+  const completedWeeks =
+    project?.completedWeeksCount ?? new Set(submissions.map((s) => s.weekNumber)).size;
+  const minRequiredWeeks = project?.minRequiredWeeks ?? 5;
+  const progressPct = Math.min(100, Math.round((completedWeeks / minRequiredWeeks) * 100));
 
   if (loading) {
     return (
@@ -150,6 +177,8 @@ export default function StudentReports() {
   if (selectedTask) {
     const taskSubs = submissionsForTask(selectedTask.weekNumber);
     const taskStatus = getTaskStatus(taskSubs);
+    const latestSub = taskSubs[0];
+    const isRevisionRequired = latestSub?.status === 'revision_required';
 
     return (
       <Layout title={`Week ${selectedTask.weekNumber} — ${selectedTask.title}`}>
@@ -163,10 +192,23 @@ export default function StudentReports() {
             <span>Back to Weekly Tasks</span>
           </button>
 
+          {isRevisionRequired && (
+            <div className="p-4 rounded-lg bg-rose-50 border border-rose-200 flex items-start gap-3">
+              <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+              <div className="text-sm">
+                <p className="font-semibold text-rose-900">
+                  Revision Requested by Faculty Guide
+                </p>
+                <p className="text-rose-700 mt-0.5">
+                  {latestSub.revisionReason || 'Please upload a revised report with updated details.'}
+                </p>
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             {/* Left: Task Details + Submission History */}
             <div className="lg:col-span-2 space-y-6">
-              {/* Task Card */}
               <div className="bg-white rounded-lg border border-slate-200 p-6 shadow-xs">
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
                   <div>
@@ -177,7 +219,10 @@ export default function StudentReports() {
                       {selectedTask.title}
                     </h2>
                   </div>
-                  <StatusBadge status={taskStatus} />
+                  <div className="flex items-center gap-2">
+                    {latestSub?.workMode && <StatusBadge status={latestSub.workMode} />}
+                    <StatusBadge status={taskStatus} />
+                  </div>
                 </div>
 
                 <p className="mt-4 text-sm text-slate-700 leading-relaxed">
@@ -200,7 +245,7 @@ export default function StudentReports() {
               {/* Submission History for this Week */}
               <div className="bg-white rounded-lg border border-slate-200 p-6 shadow-xs">
                 <h3 className="text-base font-semibold text-slate-900 mb-4">
-                  Submission History ({taskSubs.length})
+                  Submission & Revision History ({taskSubs.length})
                 </h3>
 
                 {taskSubs.length === 0 ? (
@@ -209,35 +254,66 @@ export default function StudentReports() {
                   </p>
                 ) : (
                   <div className="space-y-4">
-                    {taskSubs.map((sub) => (
+                    {taskSubs.map((sub, idx) => (
                       <div
                         key={sub.id}
                         className="p-4 rounded-lg border border-slate-200 bg-slate-50/60 space-y-3"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-semibold px-2 py-0.5 rounded bg-slate-200 text-slate-700">
+                              Rev {sub.revisionNumber || taskSubs.length - idx}
+                            </span>
                             <FileText className="w-4 h-4 text-indigo-600" />
                             <span className="text-sm font-medium text-slate-900">
                               {sub.attachmentName}
                             </span>
                             <button
                               type="button"
-                              onClick={() => downloadSubmissionFile(sub, setError)}
+                              onClick={() => handleDownload(sub)}
                               className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:underline cursor-pointer"
                             >
                               <Download className="w-3.5 h-3.5" />
                               <span>Download</span>
                             </button>
                           </div>
-                          <StatusBadge status={sub.status === 'evaluated' ? 'reviewed' : sub.status} />
+                          <div className="flex items-center gap-2">
+                            <StatusBadge status={sub.workMode || 'online'} />
+                            <StatusBadge status={sub.status === 'evaluated' ? 'reviewed' : sub.status} />
+                          </div>
                         </div>
 
                         <p className="text-sm text-slate-700">{sub.summary}</p>
 
-                        <div className="flex flex-wrap items-center gap-4 text-xs text-slate-500">
-                          <span>Submitted: {sub.submittedAt}</span>
-                          <span>Hours Worked: {sub.hoursWorked} hrs</span>
+                        <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+                          <div className="flex items-center gap-4">
+                            <span>Submitted: {sub.submittedAt}</span>
+                            <span>Hours Worked: {sub.hoursWorked} hrs</span>
+                          </div>
+                          {idx === 0 && (
+                            <div className="flex items-center gap-2">
+                              <span className="text-slate-500">Week Mode:</span>
+                              <select
+                                value={sub.workMode || 'online'}
+                                onChange={(e) => handleUpdateWorkMode(sub.id, e.target.value)}
+                                className="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-700 focus:border-indigo-500 focus:outline-none"
+                              >
+                                {WORK_MODE_OPTIONS.map((opt) => (
+                                  <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          )}
                         </div>
+
+                        {sub.status === 'revision_required' && sub.revisionReason && (
+                          <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-700">
+                            <span className="font-semibold text-rose-800">Revision Reason: </span>
+                            {sub.revisionReason}
+                          </div>
+                        )}
 
                         {sub.status === 'evaluated' && (
                           <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 space-y-1">
@@ -265,10 +341,10 @@ export default function StudentReports() {
             {/* Right: Upload & Submit Work Card */}
             <div className="bg-white rounded-lg border border-slate-200 p-6 shadow-xs h-fit">
               <h3 className="text-base font-semibold text-slate-900 mb-1">
-                Your Work
+                {isRevisionRequired ? 'Upload Revised Work' : 'Your Work'}
               </h3>
               <p className="text-xs text-slate-500 mb-4">
-                Upload a PDF or Word document (.pdf, .doc, .docx) and add your remarks.
+                Select your work mode for Week {selectedTask.weekNumber} and upload a PDF or Word document (.pdf, .doc, .docx).
               </p>
 
               {!project && (
@@ -290,6 +366,14 @@ export default function StudentReports() {
               )}
 
               <form onSubmit={handleSubmit} className="space-y-4">
+                <Select
+                  label="Work Mode (This Week)"
+                  value={workMode}
+                  onChange={(e) => setWorkMode(e.target.value)}
+                  options={WORK_MODE_OPTIONS}
+                  disabled={!project}
+                />
+
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1.5">
                     Upload Document (.pdf, .doc, .docx)
@@ -334,7 +418,13 @@ export default function StudentReports() {
                 />
 
                 <Button type="submit" className="w-full" disabled={!project || submitting}>
-                  {submitting ? 'Submitting...' : taskSubs.length > 0 ? 'Resubmit Work' : 'Submit Work'}
+                  {submitting
+                    ? 'Submitting...'
+                    : isRevisionRequired
+                      ? 'Submit Revised Report'
+                      : taskSubs.length > 0
+                        ? 'Submit New Version'
+                        : 'Submit Work'}
                 </Button>
               </form>
             </div>
@@ -348,26 +438,62 @@ export default function StudentReports() {
   return (
     <Layout title="Weekly Reports">
       <div className="space-y-6">
-        <div className="bg-white rounded-lg border border-slate-200 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              Assigned Weekly Tasks
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {project
-                ? `Active Project: ${project.id} — ${project.title}. Select a week to submit or view feedback.`
-                : 'Tasks will unlock for submission once your internship project is allocated.'}
-            </p>
+        <div className="bg-white rounded-lg border border-slate-200 p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Assigned Weekly Tasks
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                {project
+                  ? `Active Project: ${project.id} — ${project.title}. Select a week to submit or view feedback.`
+                  : 'Tasks will unlock for submission once your internship project is allocated.'}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+              {project?.workMode && (
+                <span className="inline-flex items-center gap-1.5">
+                  Overall Mode: <StatusBadge status={project.workMode} />
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                {submissions.filter((s) => s.status === 'evaluated').length} Reviewed
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Clock className="w-4 h-4 text-sky-600" />
+                {submissions.filter((s) => s.status === 'submitted').length} Submitted
+              </span>
+            </div>
           </div>
-          <div className="flex items-center gap-3 text-xs text-slate-600">
-            <span className="inline-flex items-center gap-1">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              {submissions.filter((s) => s.status === 'evaluated').length} Reviewed
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <Clock className="w-4 h-4 text-sky-600" />
-              {submissions.filter((s) => s.status === 'submitted').length} Submitted
-            </span>
+
+          {/* Minimum 5 Weeks Progress Bar */}
+          <div className="pt-3 border-t border-slate-100">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-1.5">
+              <span className="font-medium text-slate-700">
+                Minimum Weekly Report Requirement:{' '}
+                <strong className="text-slate-900">
+                  {completedWeeks} / {minRequiredWeeks} weeks completed
+                </strong>
+              </span>
+              <span
+                className={`font-medium ${
+                  completedWeeks >= minRequiredWeeks ? 'text-emerald-700' : 'text-amber-700'
+                }`}
+              >
+                {completedWeeks >= minRequiredWeeks
+                  ? 'Minimum 5-week requirement met'
+                  : `${minRequiredWeeks - completedWeeks} more week(s) required for final clearance`}
+              </span>
+            </div>
+            <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-all ${
+                  completedWeeks >= minRequiredWeeks ? 'bg-emerald-600' : 'bg-indigo-600'
+                }`}
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
           </div>
         </div>
 
@@ -390,9 +516,12 @@ export default function StudentReports() {
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2 mb-3">
-                      <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full">
-                        Week {task.weekNumber}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full">
+                          Week {task.weekNumber}
+                        </span>
+                        {latestSub?.workMode && <StatusBadge status={latestSub.workMode} />}
+                      </div>
                       <StatusBadge status={status} />
                     </div>
 

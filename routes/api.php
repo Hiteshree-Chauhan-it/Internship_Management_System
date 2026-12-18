@@ -36,6 +36,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/requests/{internshipRequest}', [StudentRequestController::class, 'show']);
         Route::get('/reports', [StudentReportController::class, 'index']);
         Route::post('/reports', [StudentReportController::class, 'store']);
+        Route::put('/reports/{submission}/work-mode', [StudentReportController::class, 'updateWorkMode']);
     });
 
     // Admin Routes
@@ -49,6 +50,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/projects', [AdminProjectController::class, 'index']);
         Route::post('/projects/{internshipRequest}/allocate-guide', [AdminProjectController::class, 'allocateGuide']);
         Route::put('/projects/{id}/reassign-guide', [AdminProjectController::class, 'reassignGuide']);
+        Route::put('/projects/{id}/complete', [AdminProjectController::class, 'completeProject']);
 
         Route::get('/students', [AdminRecordController::class, 'students']);
         Route::get('/guides', [AdminRecordController::class, 'guides']);
@@ -70,6 +72,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/projects/{id}/tasks', [GuideController::class, 'createProjectTask']);
         Route::get('/submissions', [GuideController::class, 'submissions']);
         Route::post('/submissions/{submission}/evaluate', [GuideController::class, 'evaluate']);
+        Route::post('/submissions/{submission}/request-revision', [GuideController::class, 'requestRevision']);
     });
 
     // HOD / Super Admin (Read-Only) Routes

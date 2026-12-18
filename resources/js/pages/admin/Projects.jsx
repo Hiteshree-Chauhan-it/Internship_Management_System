@@ -70,6 +70,16 @@ export default function AdminProjects() {
     }
   };
 
+  const handleCompleteProject = async (project) => {
+    setErrorMsg('');
+    try {
+      await api.completeProject(project.id);
+      await loadData();
+    } catch (err) {
+      setErrorMsg(err.message || 'Cannot complete project yet.');
+    }
+  };
+
   const filteredProjects = projects.filter((p) => {
     const q = search.toLowerCase();
     return (
@@ -103,6 +113,25 @@ export default function AdminProjects() {
     },
     { key: 'guideName', label: 'Assigned Guide' },
     {
+      key: 'workMode',
+      label: 'Work Mode',
+      render: (row) =>
+        row.workMode ? <StatusBadge status={row.workMode} /> : <span className="text-slate-400">—</span>,
+    },
+    {
+      key: 'weeks',
+      label: 'Weeks',
+      render: (row) => (
+        <span
+          className={`text-xs font-semibold ${
+            row.isEligibleForCompletion ? 'text-emerald-700' : 'text-amber-700'
+          }`}
+        >
+          {row.completedWeeksCount ?? 0} / {row.minRequiredWeeks ?? 5}
+        </span>
+      ),
+    },
+    {
       key: 'status',
       label: 'Status',
       render: (row) => <StatusBadge status={row.status} />,
@@ -111,17 +140,34 @@ export default function AdminProjects() {
       key: 'actions',
       label: 'Action',
       render: (row) => (
-        <Button
-          variant="secondary"
-          size="sm"
-          onClick={() => {
-            setAssignModal(row);
-            setSelectedGuide(String(row.guideId));
-          }}
-        >
-          <UserPlus className="w-3.5 h-3.5" />
-          <span>Change Guide</span>
-        </Button>
+        <div className="flex items-center gap-1.5">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              setAssignModal(row);
+              setSelectedGuide(String(row.guideId));
+            }}
+          >
+            <UserPlus className="w-3.5 h-3.5" />
+            <span>Guide</span>
+          </Button>
+          {row.status !== 'completed' && (
+            <Button
+              variant="success"
+              size="sm"
+              disabled={!row.isEligibleForCompletion}
+              title={
+                row.isEligibleForCompletion
+                  ? 'Grant final clearance & mark completed'
+                  : `Minimum ${row.minRequiredWeeks ?? 5} distinct weeks required`
+              }
+              onClick={() => handleCompleteProject(row)}
+            >
+              Clearance
+            </Button>
+          )}
+        </div>
       ),
     },
   ];

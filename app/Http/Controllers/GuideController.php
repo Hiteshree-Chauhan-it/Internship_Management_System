@@ -158,6 +158,50 @@ class GuideController extends Controller
         ]);
     }
 
+    public function requestRevision(Request $request, Submission $submission): JsonResponse
+    {
+        $this->authorize('evaluate', $submission);
+
+        $input = [
+            'reason' => $request->input('reason', $request->input('revisionReason')),
+        ];
+
+        $validated = validator($input, [
+            'reason' => ['required', 'string', 'max:3000'],
+        ])->validate();
+
+        $guide = $request->user();
+
+        $updated = DB::transaction(function () use ($submission, $guide, $validated) {
+            $lockedSubmission = Submission::whereKey($submission->id)->lockForUpdate()->first();
+
+            $lockedSubmission->update([
+                'status' => Submission::STATUS_REVISION_REQUIRED,
+                'revision_reason' => trim($validated['reason']),
+                'revision_requested_at' => now(),
+                'revision_requested_by' => $guide->id,
+            ]);
+
+            Notification::create([
+                'user_id' => $lockedSubmission->student_id,
+                'title' => "Revision Required — Week {$lockedSubmission->week_number}",
+                'message' => "{$guide->name} requested a revision for Week {$lockedSubmission->week_number}: {$lockedSubmission->revision_reason}",
+            ]);
+
+            ActivityLog::record(
+                $guide->id,
+                'revision_requested',
+                "Requested revision on submission #{$lockedSubmission->id} (Week {$lockedSubmission->week_number})."
+            );
+
+            return $lockedSubmission->fresh(['project', 'student', 'evaluation', 'revisionRequester']);
+        });
+
+        return response()->json([
+            'submission' => $updated->toFrontendArray(),
+        ]);
+    }
+
     public function createProjectTask(Request $request, string $id): JsonResponse
     {
         $project = $this->resolveProject($id);

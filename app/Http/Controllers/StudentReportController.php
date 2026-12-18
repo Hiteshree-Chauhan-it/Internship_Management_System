@@ -76,6 +76,7 @@ class StudentReportController extends Controller
             'hours_worked' => $request->input('hours_worked', $request->input('hoursWorked')),
             'summary' => $request->input('summary'),
             'challenges' => $request->input('challenges'),
+            'work_mode' => strtolower((string) $request->input('work_mode', $request->input('workMode', Submission::WORK_MODE_ONLINE))),
             'file' => $request->file('file') ?? $request->file('attachment'),
         ];
 
@@ -88,6 +89,7 @@ class StudentReportController extends Controller
             'hours_worked' => ['required', 'integer', 'min:1', 'max:80'],
             'summary' => ['required', 'string', 'max:5000'],
             'challenges' => ['nullable', 'string', 'max:2000'],
+            'work_mode' => ['required', 'string', 'in:online,offline,hybrid'],
             'file' => [
                 'required',
                 'file',
@@ -125,6 +127,14 @@ class StudentReportController extends Controller
                 (int) $validated['week_number']
             );
 
+            $previousSubmission = Submission::where('project_id', $project->id)
+                ->where('week_number', (int) $validated['week_number'])
+                ->orderByDesc('revision_number')
+                ->orderByDesc('id')
+                ->first();
+
+            $revisionNumber = $previousSubmission ? ((int) $previousSubmission->revision_number + 1) : 1;
+
             $created = Submission::create([
                 'project_id' => $project->id,
                 'student_id' => $user->id,
@@ -134,18 +144,25 @@ class StudentReportController extends Controller
                 'summary' => trim($validated['summary']),
                 'hours_worked' => (int) $validated['hours_worked'],
                 'challenges' => $validated['challenges'] ? trim($validated['challenges']) : null,
+                'work_mode' => $validated['work_mode'],
                 'attachment_name' => $fileMeta['attachment_name'],
                 'attachment_path' => $fileMeta['attachment_path'],
                 'file_type' => $fileMeta['file_type'],
                 'file_size' => $fileMeta['file_size'],
                 'submitted_at' => now(),
                 'status' => Submission::STATUS_SUBMITTED,
+                'revision_number' => $revisionNumber,
+                'parent_submission_id' => $previousSubmission?->id,
             ]);
+
+            $notifTitle = $revisionNumber > 1
+                ? "Revised Week {$created->week_number} Report Submitted"
+                : 'New Weekly Report Submitted';
 
             Notification::create([
                 'user_id' => $project->guide_id,
-                'title' => 'New Weekly Report Submitted',
-                'message' => "{$user->name} submitted Week {$created->week_number} report for {$project->project_code}.",
+                'title' => $notifTitle,
+                'message' => "{$user->name} submitted Week {$created->week_number} report (Rev {$revisionNumber}) for {$project->project_code}.",
             ]);
 
             ActivityLog::record(
@@ -159,7 +176,42 @@ class StudentReportController extends Controller
 
         return response()->json([
             'submission' => $submission->toFrontendArray(),
+            'project' => $project->fresh(['student.studentProfile', 'guide', 'company', 'internshipRequest', 'submissions'])->toFrontendArray(),
         ], 201);
+    }
+
+    public function updateWorkMode(Request $request, Submission $submission): JsonResponse
+    {
+        if ((int) $submission->student_id !== (int) $request->user()->id) {
+            return response()->json([
+                'message' => 'You can only update work mode for your own submissions.',
+            ], 403);
+        }
+
+        $validated = validator([
+            'work_mode' => strtolower((string) $request->input('work_mode', $request->input('workMode'))),
+        ], [
+            'work_mode' => ['required', 'string', 'in:online,offline,hybrid'],
+        ])->validate();
+
+        DB::transaction(function () use ($submission, $validated, $request) {
+            Submission::where('project_id', $submission->project_id)
+                ->where('week_number', $submission->week_number)
+                ->update(['work_mode' => $validated['work_mode']]);
+
+            ActivityLog::record(
+                $request->user()->id,
+                'work_mode_updated',
+                "Updated Week {$submission->week_number} work mode to {$validated['work_mode']}."
+            );
+        });
+
+        $freshSubmission = $submission->fresh(['project', 'student', 'evaluation', 'revisionRequester']);
+
+        return response()->json([
+            'submission' => $freshSubmission->toFrontendArray(),
+            'project' => $freshSubmission->project->fresh(['student.studentProfile', 'guide', 'company', 'internshipRequest', 'submissions'])->toFrontendArray(),
+        ]);
     }
 
     public function download(Request $request, Submission $submission): StreamedResponse|JsonResponse

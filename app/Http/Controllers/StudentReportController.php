@@ -1,0 +1,179 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\ActivityLog;
+use App\Models\Notification;
+use App\Models\Project;
+use App\Models\Submission;
+use App\Models\WeeklyTask;
+use App\Services\GoogleDriveService;
+use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class StudentReportController extends Controller
+{
+    use AuthorizesRequests;
+
+    public function __construct(private readonly GoogleDriveService $storageService)
+    {
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $submissions = Submission::with(['project', 'student', 'evaluation'])
+            ->where('student_id', $request->user()->id)
+            ->orderByDesc('submitted_at')
+            ->orderByDesc('id')
+            ->get()
+            ->map->toFrontendArray()
+            ->values();
+
+        return response()->json([
+            'submissions' => $submissions,
+        ]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $project = Project::where('student_id', $user->id)
+            ->latest('id')
+            ->first();
+
+        if (! $project) {
+            return response()->json([
+                'message' => 'You must have an allocated project before submitting weekly reports.',
+            ], 422);
+        }
+
+        $requestedStudentId = $request->input('student_id', $request->input('studentId'));
+        if ($requestedStudentId !== null && (int) $requestedStudentId !== (int) $user->id) {
+            return response()->json([
+                'message' => 'You cannot submit weekly reports on behalf of another student.',
+            ], 403);
+        }
+
+        $requestedProject = $request->input('project_id', $request->input('projectId'));
+        if ($requestedProject !== null && $requestedProject !== '') {
+            $matchesProject = (string) $requestedProject === (string) $project->id
+                || (string) $requestedProject === (string) $project->project_code;
+            if (! $matchesProject) {
+                return response()->json([
+                    'message' => 'You cannot submit reports to an unrelated project.',
+                ], 403);
+            }
+        }
+
+        $input = [
+            'task_id' => $request->input('task_id', $request->input('taskId')),
+            'week_number' => $request->input('week_number', $request->input('weekNumber')),
+            'task_title' => $request->input('task_title', $request->input('taskTitle')),
+            'hours_worked' => $request->input('hours_worked', $request->input('hoursWorked')),
+            'summary' => $request->input('summary'),
+            'challenges' => $request->input('challenges'),
+            'file' => $request->file('file') ?? $request->file('attachment'),
+        ];
+
+        $maxKb = config('internship.report_max_size_kb', 5120);
+
+        $validated = validator($input, [
+            'task_id' => ['nullable', 'integer', 'exists:weekly_tasks,id'],
+            'week_number' => ['required', 'integer', 'min:1', 'max:52'],
+            'task_title' => ['nullable', 'string', 'max:255'],
+            'hours_worked' => ['required', 'integer', 'min:1', 'max:80'],
+            'summary' => ['required', 'string', 'max:5000'],
+            'challenges' => ['nullable', 'string', 'max:2000'],
+            'file' => [
+                'required',
+                'file',
+                'mimes:pdf,doc,docx',
+                "max:{$maxKb}",
+                function (string $attribute, mixed $value, \Closure $fail) {
+                    if ($value && method_exists($value, 'getSize') && (int) $value->getSize() < 1) {
+                        $fail('The uploaded file cannot be empty.');
+                    }
+                },
+            ],
+        ])->validate();
+
+        $weeklyTask = null;
+        if (! empty($validated['task_id'])) {
+            $weeklyTask = WeeklyTask::where('id', $validated['task_id'])
+                ->where(function ($query) use ($project) {
+                    $query->whereNull('project_id')->orWhere('project_id', $project->id);
+                })
+                ->first();
+
+            if (! $weeklyTask) {
+                return response()->json([
+                    'message' => 'Selected weekly task is not assigned to your project.',
+                ], 422);
+            }
+        }
+
+        $taskTitle = $validated['task_title'] ?: ($weeklyTask?->title ?? "Week {$validated['week_number']} Report");
+
+        $submission = DB::transaction(function () use ($user, $project, $weeklyTask, $validated, $taskTitle) {
+            $fileMeta = $this->storageService->storeReportFile(
+                $validated['file'],
+                $project,
+                (int) $validated['week_number']
+            );
+
+            $created = Submission::create([
+                'project_id' => $project->id,
+                'student_id' => $user->id,
+                'weekly_task_id' => $weeklyTask?->id,
+                'week_number' => (int) $validated['week_number'],
+                'task_title' => $taskTitle,
+                'summary' => trim($validated['summary']),
+                'hours_worked' => (int) $validated['hours_worked'],
+                'challenges' => $validated['challenges'] ? trim($validated['challenges']) : null,
+                'attachment_name' => $fileMeta['attachment_name'],
+                'attachment_path' => $fileMeta['attachment_path'],
+                'file_type' => $fileMeta['file_type'],
+                'file_size' => $fileMeta['file_size'],
+                'submitted_at' => now(),
+                'status' => Submission::STATUS_SUBMITTED,
+            ]);
+
+            Notification::create([
+                'user_id' => $project->guide_id,
+                'title' => 'New Weekly Report Submitted',
+                'message' => "{$user->name} submitted Week {$created->week_number} report for {$project->project_code}.",
+            ]);
+
+            ActivityLog::record(
+                $user->id,
+                'report_submitted',
+                "Submitted Week {$created->week_number} report ({$created->attachment_name}) for {$project->project_code}."
+            );
+
+            return $created;
+        });
+
+        return response()->json([
+            'submission' => $submission->toFrontendArray(),
+        ], 201);
+    }
+
+    public function download(Request $request, Submission $submission): StreamedResponse|JsonResponse
+    {
+        $this->authorize('view', $submission);
+
+        $stream = $this->storageService->downloadSubmission($submission, $request->boolean('inline'));
+
+        if (! $stream) {
+            return response()->json([
+                'message' => 'Uploaded report file not found.',
+            ], 404);
+        }
+
+        return $stream;
+    }
+}

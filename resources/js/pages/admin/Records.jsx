@@ -13,12 +13,21 @@ export default function AdminRecords() {
   const [search, setSearch] = useState('');
 
   useEffect(() => {
-    api.getAdminOverview().then((res) => {
-      setStudents(res.students);
-      setGuides(res.guides);
-      setProjects(res.projects);
-      setLoading(false);
-    });
+    api
+      .getAdminOverview()
+      .then((res) => {
+        setStudents(res.students || []);
+        setGuides(res.guides || []);
+        setProjects(res.projects || []);
+      })
+      .catch(() => {
+        setStudents([]);
+        setGuides([]);
+        setProjects([]);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
   }, []);
 
   const q = search.toLowerCase();

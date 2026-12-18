@@ -61,14 +61,14 @@ export default function Layout({ title, children }) {
 
     useEffect(() => {
         if (!user) return;
-        api.getNotifications(user).then(setNotifications);
+        api.getNotifications(user).then(setNotifications).catch(() => {});
     }, [user]);
 
     const unreadCount = notifications.filter((n) => !n.read).length;
     const navItems = NAV_BY_ROLE[user?.role] || [];
 
-    const handleLogout = () => {
-        logout();
+    const handleLogout = async () => {
+        await logout();
         navigate('/login');
     };
 

@@ -13,10 +13,17 @@ export default function AdminRequests() {
   const [search, setSearch] = useState('');
 
   useEffect(() => {
-    api.getAdminOverview().then((res) => {
-      setRequests(res.requests);
-      setLoading(false);
-    });
+    api
+      .getAdminOverview()
+      .then((res) => {
+        setRequests(res.requests || []);
+      })
+      .catch(() => {
+        setRequests([]);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
   }, []);
 
   const filtered = requests.filter((r) => {

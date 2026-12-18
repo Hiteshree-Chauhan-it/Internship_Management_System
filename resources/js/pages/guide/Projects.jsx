@@ -16,11 +16,19 @@ export default function GuideProjects() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api.getGuideProjects(user.id).then((res) => {
-      setProjects(res.projects);
-      setSubmissions(res.submissions);
-      setLoading(false);
-    });
+    api
+      .getGuideProjects(user.id)
+      .then((res) => {
+        setProjects(res.projects || []);
+        setSubmissions(res.submissions || []);
+      })
+      .catch(() => {
+        setProjects([]);
+        setSubmissions([]);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
   }, [user.id]);
 
   const pendingEvals = submissions.filter((s) => s.status === 'submitted').length;

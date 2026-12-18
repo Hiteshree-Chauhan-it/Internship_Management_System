@@ -13,10 +13,17 @@ export default function HodAllocations() {
   const [deptFilter, setDeptFilter] = useState('all');
 
   useEffect(() => {
-    api.getHodOverview().then((res) => {
-      setProjects(res.projects);
-      setLoading(false);
-    });
+    api
+      .getHodOverview()
+      .then((res) => {
+        setProjects(res.projects || []);
+      })
+      .catch(() => {
+        setProjects([]);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
   }, []);
 
   const departments = ['all', ...new Set(projects.map((p) => p.department))];
@@ -33,29 +40,12 @@ export default function HodAllocations() {
     return matchesDept && matchesSearch;
   });
 
-  const handleExportCsv = () => {
-    const headers = ['Project ID', 'Title', 'Student', 'Roll No', 'Department', 'Company', 'Guide', 'Allocated Date', 'Status'];
-    const rows = filtered.map((p) => [
-      p.id,
-      p.title,
-      p.studentName,
-      p.rollNo,
-      p.department,
-      p.companyName,
-      p.guideName,
-      p.allocatedAt,
-      p.status,
-    ]);
-    const csv = [headers, ...rows]
-      .map((r) => r.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(','))
-      .join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'allocation_report.csv';
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleExportCsv = async () => {
+    try {
+      await api.exportHodAllocationsCsv({ department: deptFilter, search });
+    } catch {
+      // Handled silently or via auth reset on 401
+    }
   };
 
   const columns = [

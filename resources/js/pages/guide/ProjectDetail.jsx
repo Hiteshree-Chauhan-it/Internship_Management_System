@@ -17,31 +17,12 @@ import Modal from '../../components/Modal';
 import { Button, Input, Textarea } from '../../components/FormFields';
 import { api } from '../../api';
 
-function downloadSubmissionFile(sub) {
-  if (sub.fileDataUrl) {
-    const a = document.createElement('a');
-    a.href = sub.fileDataUrl;
-    a.download = sub.attachmentName || `Week${sub.weekNumber}_Report.pdf`;
-    a.click();
-    return;
+async function downloadSubmissionFile(sub, onError) {
+  try {
+    await api.downloadSubmission(sub.id, sub.attachmentName);
+  } catch (err) {
+    if (onError) onError(err.message || 'Failed to download document.');
   }
-  const content = [
-    `Internship Weekly Report — Week ${sub.weekNumber}`,
-    `Task: ${sub.taskTitle}`,
-    `Student: ${sub.studentName}`,
-    `Submitted On: ${sub.submittedAt}`,
-    `Hours Worked: ${sub.hoursWorked}`,
-    '',
-    'Summary / Remarks:',
-    sub.summary || '',
-  ].join('\n');
-  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = sub.attachmentName || `Week${sub.weekNumber}_Report.txt`;
-  a.click();
-  URL.revokeObjectURL(url);
 }
 
 export default function GuideProjectDetail() {
@@ -60,6 +41,8 @@ export default function GuideProjectDetail() {
 
   // Document preview modal state
   const [previewTarget, setPreviewTarget] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState('');
+  const [previewLoading, setPreviewLoading] = useState(false);
 
   // Create weekly task modal state
   const [taskModalOpen, setTaskModalOpen] = useState(false);
@@ -70,16 +53,22 @@ export default function GuideProjectDetail() {
     dueDate: '',
   });
   const [taskMsg, setTaskMsg] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
   const loadData = async () => {
     setLoading(true);
-    const res = await api.getGuideProjectDetail(id);
-    setProject(res.project);
-    setStudent(res.student);
-    setRequest(res.request);
-    setSubmissions(res.submissions);
-    setTasks(res.tasks || []);
-    setLoading(false);
+    try {
+      const res = await api.getGuideProjectDetail(id);
+      setProject(res.project);
+      setStudent(res.student);
+      setRequest(res.request);
+      setSubmissions(res.submissions || []);
+      setTasks(res.tasks || []);
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to load project details.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -95,22 +84,59 @@ export default function GuideProjectDetail() {
   const handleEvaluate = async (e) => {
     e.preventDefault();
     if (!evalTarget) return;
-    await api.evaluateSubmission(evalTarget.id, marks, feedback);
-    setEvalTarget(null);
-    await loadData();
+    setErrorMsg('');
+    try {
+      await api.evaluateSubmission(evalTarget.id, marks, feedback);
+      setEvalTarget(null);
+      await loadData();
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to save evaluation.');
+    }
   };
 
   const handleCreateTask = async (e) => {
     e.preventDefault();
     if (!project) return;
-    await api.addWeeklyTask({
-      ...taskForm,
-      projectId: project.id,
-    });
-    setTaskMsg(`Week ${taskForm.weekNumber} task assigned to ${project.studentName}.`);
-    setTaskForm({ weekNumber: '', title: '', description: '', dueDate: '' });
-    setTaskModalOpen(false);
-    await loadData();
+    setErrorMsg('');
+    try {
+      await api.addWeeklyTask({
+        ...taskForm,
+        projectId: project.id,
+      });
+      setTaskMsg(`Week ${taskForm.weekNumber} task assigned to ${project.studentName}.`);
+      setTaskForm({ weekNumber: '', title: '', description: '', dueDate: '' });
+      setTaskModalOpen(false);
+      await loadData();
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to assign weekly task.');
+    }
+  };
+
+  const openPreview = async (sub) => {
+    setPreviewTarget(sub);
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
+      setPreviewUrl('');
+    }
+    const isPdf = (sub.attachmentName || '').toLowerCase().endsWith('.pdf') || sub.fileType === 'application/pdf';
+    if (!isPdf) return;
+    setPreviewLoading(true);
+    try {
+      const res = await api.fetchSubmissionPreviewUrl(sub.id);
+      setPreviewUrl(res.url);
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to load PDF preview.');
+    } finally {
+      setPreviewLoading(false);
+    }
+  };
+
+  const closePreview = () => {
+    if (previewUrl) {
+      URL.revokeObjectURL(previewUrl);
+      setPreviewUrl('');
+    }
+    setPreviewTarget(null);
   };
 
   const columns = [
@@ -137,11 +163,11 @@ export default function GuideProjectDetail() {
       label: 'Document',
       render: (row) => (
         <div className="flex items-center gap-1.5">
-          <Button size="sm" variant="secondary" onClick={() => setPreviewTarget(row)}>
+          <Button size="sm" variant="secondary" onClick={() => openPreview(row)}>
             <Eye className="w-3.5 h-3.5" />
             <span>View</span>
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => downloadSubmissionFile(row)}>
+          <Button size="sm" variant="ghost" onClick={() => downloadSubmissionFile(row, setErrorMsg)}>
             <Download className="w-3.5 h-3.5" />
           </Button>
         </div>
@@ -211,6 +237,12 @@ export default function GuideProjectDetail() {
             <span>Assign Weekly Task</span>
           </Button>
         </div>
+
+        {errorMsg && (
+          <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-700">
+            {errorMsg}
+          </div>
+        )}
 
         {taskMsg && (
           <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-700">
@@ -358,7 +390,7 @@ export default function GuideProjectDetail() {
       {/* Document Preview Modal */}
       <Modal
         isOpen={Boolean(previewTarget)}
-        onClose={() => setPreviewTarget(null)}
+        onClose={closePreview}
         title={previewTarget ? `Week ${previewTarget.weekNumber} — ${previewTarget.attachmentName}` : ''}
       >
         {previewTarget && (
@@ -371,9 +403,11 @@ export default function GuideProjectDetail() {
               </p>
             </div>
 
-            {previewTarget.fileDataUrl && previewTarget.fileDataUrl.startsWith('data:application/pdf') ? (
+            {previewLoading ? (
+              <div className="p-8 text-center text-sm text-slate-500">Loading document preview...</div>
+            ) : previewUrl ? (
               <iframe
-                src={previewTarget.fileDataUrl}
+                src={previewUrl}
                 title={previewTarget.attachmentName}
                 className="w-full h-80 rounded-lg border border-slate-200"
               />
@@ -384,18 +418,16 @@ export default function GuideProjectDetail() {
                   {previewTarget.attachmentName}
                 </p>
                 <p className="text-xs text-slate-500">
-                  {previewTarget.fileDataUrl
-                    ? 'Word documents cannot be previewed inline in the browser. Click Download to open it.'
-                    : 'Sample record preview. Click Download to save a copy.'}
+                  Word documents cannot be previewed inline in the browser. Click Download to open it.
                 </p>
               </div>
             )}
 
             <div className="flex justify-end gap-2">
-              <Button variant="secondary" onClick={() => setPreviewTarget(null)}>
+              <Button variant="secondary" onClick={closePreview}>
                 Close
               </Button>
-              <Button onClick={() => downloadSubmissionFile(previewTarget)}>
+              <Button onClick={() => downloadSubmissionFile(previewTarget, setErrorMsg)}>
                 <Download className="w-4 h-4" />
                 <span>Download Document</span>
               </Button>

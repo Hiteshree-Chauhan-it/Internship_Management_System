@@ -49,10 +49,10 @@ export default function Login() {
     setError('');
     setLoading(true);
     try {
-      const loggedIn = await login(email.trim());
+      const loggedIn = await login(email.trim(), password);
       navigate(ROLE_HOME[loggedIn.role] || '/');
     } catch (err) {
-      setError(err.message || 'Login failed. Please check your email.');
+      setError(err.message || 'Login failed. Please check your credentials.');
     } finally {
       setLoading(false);
     }
@@ -60,8 +60,15 @@ export default function Login() {
 
   const handleQuickLogin = async (role) => {
     setError('');
-    const loggedIn = await loginAsRole(role);
-    navigate(ROLE_HOME[loggedIn.role] || '/');
+    setLoading(true);
+    try {
+      const loggedIn = await loginAsRole(role);
+      navigate(ROLE_HOME[loggedIn.role] || '/');
+    } catch (err) {
+      setError(err.message || 'Quick demo login failed.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -115,33 +122,36 @@ export default function Login() {
             </Button>
           </form>
 
-          {/* Quick Role Switcher for Demo */}
-          <div className="mt-6 pt-5 border-t border-slate-200">
-            <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-3">
-              Quick Demo Access (Select Role)
-            </p>
-            <div className="grid grid-cols-2 gap-2.5">
-              {DEMO_ROLES.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.role}
-                    type="button"
-                    onClick={() => handleQuickLogin(item.role)}
-                    className="flex flex-col items-start p-2.5 rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 text-left transition-colors cursor-pointer"
-                  >
-                    <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                      <Icon className="w-3.5 h-3.5 text-indigo-600" />
-                      <span>{item.label}</span>
-                    </div>
-                    <span className="text-[11px] text-slate-500 mt-0.5 leading-tight">
-                      {item.desc}
-                    </span>
-                  </button>
-                );
-              })}
+          {/* Quick Role Switcher for Demo (Development Only) */}
+          {import.meta.env.DEV && (
+            <div className="mt-6 pt-5 border-t border-slate-200">
+              <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-3">
+                Quick Demo Access (Select Role)
+              </p>
+              <div className="grid grid-cols-2 gap-2.5">
+                {DEMO_ROLES.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.role}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => handleQuickLogin(item.role)}
+                      className="flex flex-col items-start p-2.5 rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 text-left transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                        <Icon className="w-3.5 h-3.5 text-indigo-600" />
+                        <span>{item.label}</span>
+                      </div>
+                      <span className="text-[11px] text-slate-500 mt-0.5 leading-tight">
+                        {item.desc}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          )}
         </div>
 
         <p className="text-center text-xs text-slate-400 mt-6">

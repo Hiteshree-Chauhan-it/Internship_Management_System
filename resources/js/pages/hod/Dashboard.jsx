@@ -12,10 +12,17 @@ export default function HodDashboard() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api.getHodOverview().then((res) => {
-      setData(res);
-      setLoading(false);
-    });
+    api
+      .getHodOverview()
+      .then((res) => {
+        setData(res);
+      })
+      .catch(() => {
+        setData({ departmentStats: [], projects: [], requests: [], guides: [] });
+      })
+      .finally(() => {
+        setLoading(false);
+      });
   }, []);
 
   const stats = data?.departmentStats || [];
@@ -34,7 +41,7 @@ export default function HodDashboard() {
       key: 'progress',
       label: 'Allocation %',
       render: (row) => {
-        const pct = Math.round((row.allocated / row.eligible) * 100);
+        const pct = row.eligible > 0 ? Math.round((row.allocated / row.eligible) * 100) : 0;
         return (
           <div className="flex items-center gap-2 min-w-[120px]">
             <div className="flex-1 h-2 bg-slate-100 rounded-full overflow-hidden">
@@ -77,7 +84,7 @@ export default function HodDashboard() {
           <StatCard
             title="Total Eligible Students"
             value={totalEligible}
-            subtitle="Across 4 departments"
+            subtitle={`Across ${stats.length} department${stats.length === 1 ? '' : 's'}`}
             icon={Users}
             accent="indigo"
           />

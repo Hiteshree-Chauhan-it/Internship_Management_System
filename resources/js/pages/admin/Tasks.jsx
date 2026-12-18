@@ -8,6 +8,7 @@ import { api } from '../../api';
 export default function AdminTasks() {
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState('');
   const [form, setForm] = useState({
     weekNumber: '',
     title: '',
@@ -17,9 +18,14 @@ export default function AdminTasks() {
 
   const loadData = async () => {
     setLoading(true);
-    const res = await api.getAdminOverview();
-    setTasks(res.tasks);
-    setLoading(false);
+    try {
+      const res = await api.getAdminOverview();
+      setTasks(res.tasks || []);
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to load weekly tasks.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -28,14 +34,24 @@ export default function AdminTasks() {
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    await api.addWeeklyTask(form);
-    setForm({ weekNumber: '', title: '', description: '', dueDate: '' });
-    await loadData();
+    setErrorMsg('');
+    try {
+      await api.addWeeklyTask(form);
+      setForm({ weekNumber: '', title: '', description: '', dueDate: '' });
+      await loadData();
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to add weekly task.');
+    }
   };
 
   const handleDelete = async (taskId) => {
-    await api.deleteWeeklyTask(taskId);
-    await loadData();
+    setErrorMsg('');
+    try {
+      await api.deleteWeeklyTask(taskId);
+      await loadData();
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to delete weekly task.');
+    }
   };
 
   const columns = [
@@ -61,6 +77,11 @@ export default function AdminTasks() {
   return (
     <Layout title="Weekly Task Management">
       <div className="space-y-6">
+        {errorMsg && (
+          <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-700">
+            {errorMsg}
+          </div>
+        )}
         {/* Create Weekly Task Form */}
         <div className="bg-white rounded-lg border border-slate-200 p-5 sm:p-6 shadow-xs">
           <h2 className="text-base font-semibold text-slate-900 mb-1">

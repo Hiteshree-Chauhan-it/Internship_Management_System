@@ -13,9 +13,14 @@ export default function Notifications() {
 
   const loadNotifications = async () => {
     setLoading(true);
-    const data = await api.getNotifications(user);
-    setNotifications(data);
-    setLoading(false);
+    try {
+      const data = await api.getNotifications(user);
+      setNotifications(data);
+    } catch {
+      setNotifications([]);
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {

@@ -18,17 +18,23 @@ export default function AdminRequestDetail() {
   const [selectedGuide, setSelectedGuide] = useState('');
   const [projectTitle, setProjectTitle] = useState('');
   const [message, setMessage] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
   const loadData = async () => {
     setLoading(true);
-    const res = await api.getRequestById(id);
-    setRequest(res.request);
-    setGuides(res.guides);
-    setProject(res.project);
-    setRemarks(res.request?.adminRemarks || '');
-    setProjectTitle(res.project?.title || res.request?.roleTitle || '');
-    setSelectedGuide(res.project?.guideId ? String(res.project.guideId) : String(res.guides[0]?.id || ''));
-    setLoading(false);
+    try {
+      const res = await api.getRequestById(id);
+      setRequest(res.request);
+      setGuides(res.guides || []);
+      setProject(res.project);
+      setRemarks(res.request?.adminRemarks || '');
+      setProjectTitle(res.project?.title || res.request?.roleTitle || '');
+      setSelectedGuide(res.project?.guideId ? String(res.project.guideId) : String(res.guides?.[0]?.id || ''));
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to load internship request.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -36,16 +42,40 @@ export default function AdminRequestDetail() {
   }, [id]);
 
   const handleReview = async (status) => {
-    await api.reviewRequest(id, status, remarks);
-    setMessage(`Request marked as ${status}.`);
-    await loadData();
+    setErrorMsg('');
+    setMessage('');
+    try {
+      await api.reviewRequest(id, status, remarks);
+      setMessage(`Request marked as ${status}.`);
+      await loadData();
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to update request status.');
+    }
   };
 
   const handleAllocateGuide = async (e) => {
     e.preventDefault();
-    const projectId = await api.allocateGuideToRequest(id, selectedGuide, projectTitle);
-    setMessage(`Guide allocated and Project ${projectId} updated.`);
-    await loadData();
+    setErrorMsg('');
+    setMessage('');
+    try {
+      if (project) {
+        await api.reassignProjectGuide(project.id, selectedGuide, projectTitle);
+        setMessage(`Guide allocation updated for Project ${project.id}.`);
+      } else {
+        if (request?.status === 'rejected') {
+          setErrorMsg('Please approve this rejected request before allocating a guide.');
+          return;
+        }
+        if (request?.status === 'pending') {
+          await api.reviewRequest(id, 'approved', remarks || 'Approved during guide allocation.');
+        }
+        const projectId = await api.allocateGuideToRequest(id, selectedGuide, projectTitle);
+        setMessage(`Guide allocated and Project ${projectId} created.`);
+      }
+      await loadData();
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to allocate faculty guide.');
+    }
   };
 
   if (loading) {
@@ -79,6 +109,12 @@ export default function AdminRequestDetail() {
           <ArrowLeft className="w-4 h-4" />
           <span>Back to All Requests</span>
         </Link>
+
+        {errorMsg && (
+          <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-700">
+            {errorMsg}
+          </div>
+        )}
 
         {message && (
           <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-700">
@@ -180,11 +216,19 @@ export default function AdminRequestDetail() {
                 placeholder="Add remarks for approval or rejection..."
               />
               <div className="flex flex-wrap gap-2.5">
-                <Button variant="success" onClick={() => handleReview('approved')}>
+                <Button
+                  variant="success"
+                  onClick={() => handleReview('approved')}
+                  disabled={request.status !== 'pending'}
+                >
                   <CheckCircle2 className="w-4 h-4" />
                   <span>Approve Request</span>
                 </Button>
-                <Button variant="danger" onClick={() => handleReview('rejected')}>
+                <Button
+                  variant="danger"
+                  onClick={() => handleReview('rejected')}
+                  disabled={request.status !== 'pending'}
+                >
                   <XCircle className="w-4 h-4" />
                   <span>Reject Request</span>
                 </Button>

@@ -24,14 +24,20 @@ export default function AdminProjects() {
 
   const [assignModal, setAssignModal] = useState(null);
   const [selectedGuide, setSelectedGuide] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
 
   const loadData = async () => {
     setLoading(true);
-    const res = await api.getAdminOverview();
-    setProjects(res.projects);
-    setCompanies(res.companies);
-    setGuides(res.guides);
-    setLoading(false);
+    try {
+      const res = await api.getAdminOverview();
+      setProjects(res.projects || []);
+      setCompanies(res.companies || []);
+      setGuides(res.guides || []);
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to load projects and companies.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -40,18 +46,28 @@ export default function AdminProjects() {
 
   const handleAddCompany = async (e) => {
     e.preventDefault();
-    await api.addCompany(companyForm);
-    setCompanyForm({ name: '', location: '', industry: '', hrContact: '' });
-    setCompanyModal(false);
-    await loadData();
+    setErrorMsg('');
+    try {
+      await api.addCompany(companyForm);
+      setCompanyForm({ name: '', location: '', industry: '', hrContact: '' });
+      setCompanyModal(false);
+      await loadData();
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to add company.');
+    }
   };
 
   const handleReassignGuide = async (e) => {
     e.preventDefault();
     if (!assignModal) return;
-    await api.reassignProjectGuide(assignModal.id, selectedGuide);
-    setAssignModal(null);
-    await loadData();
+    setErrorMsg('');
+    try {
+      await api.reassignProjectGuide(assignModal.id, selectedGuide);
+      setAssignModal(null);
+      await loadData();
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to reassign guide.');
+    }
   };
 
   const filteredProjects = projects.filter((p) => {
@@ -120,6 +136,11 @@ export default function AdminProjects() {
   return (
     <Layout title="Company & Project Management">
       <div className="space-y-8">
+        {errorMsg && (
+          <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-700">
+            {errorMsg}
+          </div>
+        )}
         {/* Projects & Guide Allocation */}
         <div>
           <h2 className="text-base font-semibold text-slate-900 mb-3">

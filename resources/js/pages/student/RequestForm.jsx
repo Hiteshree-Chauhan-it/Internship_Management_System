@@ -21,6 +21,7 @@ export default function StudentRequestForm() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState('');
+  const [submitError, setSubmitError] = useState('');
   const [errors, setErrors] = useState({});
 
   const [form, setForm] = useState({
@@ -39,9 +40,14 @@ export default function StudentRequestForm() {
 
   const loadData = async () => {
     setLoading(true);
-    const res = await api.getStudentDashboard(user.id);
-    setRequests(res.requests);
-    setLoading(false);
+    try {
+      const res = await api.getStudentDashboard(user.id);
+      setRequests(res.requests || []);
+    } catch (err) {
+      setSubmitError(err.message || 'Failed to load submitted requests.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -84,6 +90,7 @@ export default function StudentRequestForm() {
 
     setSubmitting(true);
     setSuccessMsg('');
+    setSubmitError('');
     try {
       await api.submitInternshipRequest(user, {
         ...form,
@@ -106,6 +113,8 @@ export default function StudentRequestForm() {
       });
       setErrors({});
       await loadData();
+    } catch (err) {
+      setSubmitError(err.message || 'Failed to submit internship request.');
     } finally {
       setSubmitting(false);
     }
@@ -119,7 +128,14 @@ export default function StudentRequestForm() {
     {
       key: 'status',
       label: 'Status',
-      render: (row) => <StatusBadge status={row.status} />,
+      render: (row) => (
+        <div>
+          <StatusBadge status={row.status} />
+          {row.adminRemarks && (
+            <p className="text-xs text-slate-500 mt-1 max-w-xs">{row.adminRemarks}</p>
+          )}
+        </div>
+      ),
     },
     {
       key: 'projectId',
@@ -146,6 +162,12 @@ export default function StudentRequestForm() {
           <p className="text-xs text-slate-500 mb-5">
             Provide your internship offer details for verification by the Training & Placement Cell.
           </p>
+
+          {submitError && (
+            <div className="mb-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-700">
+              {submitError}
+            </div>
+          )}
 
           {successMsg && (
             <div className="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-sm text-emerald-700">

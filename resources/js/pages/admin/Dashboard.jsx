@@ -19,10 +19,17 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api.getAdminOverview().then((res) => {
-      setData(res);
-      setLoading(false);
-    });
+    api
+      .getAdminOverview()
+      .then((res) => {
+        setData(res);
+      })
+      .catch(() => {
+        setData({ requests: [], projects: [], guides: [] });
+      })
+      .finally(() => {
+        setLoading(false);
+      });
   }, []);
 
   const requests = data?.requests || [];

@@ -22,10 +22,17 @@ export default function StudentDashboard() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    api.getStudentDashboard(user.id).then((res) => {
-      setData(res);
-      setLoading(false);
-    });
+    api
+      .getStudentDashboard(user.id)
+      .then((res) => {
+        setData(res);
+      })
+      .catch(() => {
+        setData({ requests: [], project: null, guide: null, submissions: [] });
+      })
+      .finally(() => {
+        setLoading(false);
+      });
   }, [user.id]);
 
   if (loading) {
@@ -38,8 +45,8 @@ export default function StudentDashboard() {
     );
   }
 
-  const latestRequest = data.requests[0];
-  const { project, guide, submissions } = data;
+  const latestRequest = data?.requests?.[0];
+  const { project = null, guide = null, submissions = [] } = data || {};
 
   return (
     <Layout title="Student Dashboard">

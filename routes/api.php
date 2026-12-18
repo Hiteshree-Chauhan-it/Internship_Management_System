@@ -1,0 +1,81 @@
+<?php
+
+use App\Http\Controllers\AdminProjectController;
+use App\Http\Controllers\AdminRecordController;
+use App\Http\Controllers\AdminRequestController;
+use App\Http\Controllers\AdminTaskController;
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\GuideController;
+use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\StudentReportController;
+use App\Http\Controllers\StudentRequestController;
+use App\Http\Controllers\SuperAdminController;
+use Illuminate\Support\Facades\Route;
+
+// Public Authentication Routes
+Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
+
+// Protected API Routes
+Route::middleware('auth:sanctum')->group(function () {
+    Route::post('/logout', [AuthController::class, 'logout']);
+    Route::get('/user', [AuthController::class, 'user']);
+
+    // Notifications (all authenticated users, scoped to user_id)
+    Route::get('/notifications', [NotificationController::class, 'index']);
+    Route::put('/notifications/read-all', [NotificationController::class, 'markAllRead']);
+    Route::put('/notifications/{notification}/read', [NotificationController::class, 'markRead']);
+
+    // Protected submission download/preview (authorized via SubmissionPolicy)
+    Route::get('/submissions/{submission}/download', [StudentReportController::class, 'download']);
+
+    // Student Routes
+    Route::middleware('role:student')->prefix('student')->group(function () {
+        Route::get('/dashboard', [StudentRequestController::class, 'dashboard']);
+        Route::get('/requests', [StudentRequestController::class, 'index']);
+        Route::post('/requests', [StudentRequestController::class, 'store']);
+        Route::get('/requests/{internshipRequest}', [StudentRequestController::class, 'show']);
+        Route::get('/reports', [StudentReportController::class, 'index']);
+        Route::post('/reports', [StudentReportController::class, 'store']);
+    });
+
+    // Admin Routes
+    Route::middleware('role:admin')->prefix('admin')->group(function () {
+        Route::get('/dashboard', [AdminRequestController::class, 'dashboard']);
+        Route::get('/requests', [AdminRequestController::class, 'index']);
+        Route::get('/requests/{internshipRequest}', [AdminRequestController::class, 'show']);
+        Route::put('/requests/{internshipRequest}/approve', [AdminRequestController::class, 'approve']);
+        Route::put('/requests/{internshipRequest}/reject', [AdminRequestController::class, 'reject']);
+
+        Route::get('/projects', [AdminProjectController::class, 'index']);
+        Route::post('/projects/{internshipRequest}/allocate-guide', [AdminProjectController::class, 'allocateGuide']);
+        Route::put('/projects/{id}/reassign-guide', [AdminProjectController::class, 'reassignGuide']);
+
+        Route::get('/students', [AdminRecordController::class, 'students']);
+        Route::get('/guides', [AdminRecordController::class, 'guides']);
+        Route::get('/companies', [AdminRecordController::class, 'companies']);
+        Route::post('/companies', [AdminRecordController::class, 'storeCompany']);
+        Route::put('/companies/{company}', [AdminRecordController::class, 'updateCompany']);
+        Route::delete('/companies/{company}', [AdminRecordController::class, 'destroyCompany']);
+
+        Route::get('/tasks', [AdminTaskController::class, 'index']);
+        Route::post('/tasks', [AdminTaskController::class, 'store']);
+        Route::delete('/tasks/{weeklyTask}', [AdminTaskController::class, 'destroy']);
+    });
+
+    // Faculty Guide Routes
+    Route::middleware('role:guide')->prefix('guide')->group(function () {
+        Route::get('/dashboard', [GuideController::class, 'dashboard']);
+        Route::get('/projects', [GuideController::class, 'projects']);
+        Route::get('/projects/{id}', [GuideController::class, 'projectDetail']);
+        Route::post('/projects/{id}/tasks', [GuideController::class, 'createProjectTask']);
+        Route::get('/submissions', [GuideController::class, 'submissions']);
+        Route::post('/submissions/{submission}/evaluate', [GuideController::class, 'evaluate']);
+    });
+
+    // HOD / Super Admin (Read-Only) Routes
+    Route::middleware('role:hod')->prefix('hod')->group(function () {
+        Route::get('/dashboard', [SuperAdminController::class, 'dashboard']);
+        Route::get('/allocations', [SuperAdminController::class, 'allocations']);
+        Route::get('/allocations/export', [SuperAdminController::class, 'export']);
+    });
+});

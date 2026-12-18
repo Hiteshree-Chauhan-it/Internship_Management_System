@@ -25,32 +25,12 @@ function getTaskStatus(taskSubmissions) {
   return latest.status === 'evaluated' ? 'reviewed' : latest.status;
 }
 
-function downloadSubmissionFile(sub) {
-  if (sub.fileDataUrl) {
-    const a = document.createElement('a');
-    a.href = sub.fileDataUrl;
-    a.download = sub.attachmentName || `Week${sub.weekNumber}_Report.pdf`;
-    a.click();
-    return;
+async function downloadSubmissionFile(sub, onError) {
+  try {
+    await api.downloadSubmission(sub.id, sub.attachmentName);
+  } catch (err) {
+    if (onError) onError(err.message || 'Unable to download report.');
   }
-  // Fallback for pre-seeded sample records without binary file data
-  const content = [
-    `Internship Weekly Report — Week ${sub.weekNumber}`,
-    `Task: ${sub.taskTitle}`,
-    `Student: ${sub.studentName}`,
-    `Submitted On: ${sub.submittedAt}`,
-    `Hours Worked: ${sub.hoursWorked}`,
-    '',
-    'Summary / Remarks:',
-    sub.summary || '',
-  ].join('\n');
-  const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = sub.attachmentName || `Week${sub.weekNumber}_Report.txt`;
-  a.click();
-  URL.revokeObjectURL(url);
 }
 
 export default function StudentReports() {
@@ -62,7 +42,6 @@ export default function StudentReports() {
 
   const [selectedTask, setSelectedTask] = useState(null);
   const [selectedFile, setSelectedFile] = useState(null);
-  const [fileDataUrl, setFileDataUrl] = useState('');
   const [remarks, setRemarks] = useState('');
   const [hoursWorked, setHoursWorked] = useState('40');
   const [error, setError] = useState('');
@@ -71,11 +50,16 @@ export default function StudentReports() {
 
   const loadData = async () => {
     setLoading(true);
-    const res = await api.getStudentDashboard(user.id);
-    setProject(res.project);
-    setTasks(res.tasks);
-    setSubmissions(res.submissions);
-    setLoading(false);
+    try {
+      const res = await api.getStudentDashboard(user.id);
+      setProject(res.project);
+      setTasks(res.tasks || []);
+      setSubmissions(res.submissions || []);
+    } catch (err) {
+      setError(err.message || 'Failed to load weekly tasks.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -85,7 +69,6 @@ export default function StudentReports() {
   const openTask = (task) => {
     setSelectedTask(task);
     setSelectedFile(null);
-    setFileDataUrl('');
     setRemarks('');
     setHoursWorked('40');
     setError('');
@@ -97,7 +80,6 @@ export default function StudentReports() {
     const file = e.target.files?.[0];
     if (!file) {
       setSelectedFile(null);
-      setFileDataUrl('');
       return;
     }
 
@@ -115,15 +97,7 @@ export default function StudentReports() {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      setSelectedFile(file);
-      setFileDataUrl(String(reader.result || ''));
-    };
-    reader.onerror = () => {
-      setError('Could not read the selected file. Please try again.');
-    };
-    reader.readAsDataURL(file);
+    setSelectedFile(file);
   };
 
   const handleSubmit = async (e) => {
@@ -144,16 +118,12 @@ export default function StudentReports() {
         weekNumber: selectedTask.weekNumber,
         taskTitle: selectedTask.title,
         hoursWorked: Number(hoursWorked),
-        attachmentName: selectedFile.name,
-        fileType: selectedFile.type,
-        fileSize: selectedFile.size,
-        fileDataUrl,
+        file: selectedFile,
         summary: remarks.trim(),
         challenges: '',
       });
       setSuccess(`Week ${selectedTask.weekNumber} work submitted successfully.`);
       setSelectedFile(null);
-      setFileDataUrl('');
       setRemarks('');
       await loadData();
     } catch (err) {
@@ -252,7 +222,7 @@ export default function StudentReports() {
                             </span>
                             <button
                               type="button"
-                              onClick={() => downloadSubmissionFile(sub)}
+                              onClick={() => downloadSubmissionFile(sub, setError)}
                               className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:underline cursor-pointer"
                             >
                               <Download className="w-3.5 h-3.5" />

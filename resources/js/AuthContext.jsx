@@ -1,5 +1,5 @@
-import React, { createContext, useContext, useState } from 'react';
-import { api } from './api';
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { api, clearStoredAuth, getStoredToken } from './api';
 
 const AuthContext = createContext(null);
 const USER_STORAGE_KEY = 'ims_current_user';
@@ -7,34 +7,74 @@ const USER_STORAGE_KEY = 'ims_current_user';
 export function AuthProvider({ children }) {
     const [user, setUser] = useState(() => {
         try {
+            if (!getStoredToken()) return null;
             const saved = localStorage.getItem(USER_STORAGE_KEY);
             return saved ? JSON.parse(saved) : null;
         } catch {
             return null;
         }
     });
+    const [authLoading, setAuthLoading] = useState(() => Boolean(getStoredToken()));
 
-    const login = async (email) => {
-        const loggedInUser = await api.login(email);
+    useEffect(() => {
+        let active = true;
+        const token = getStoredToken();
+
+        if (!token) {
+            setAuthLoading(false);
+            return;
+        }
+
+        api.getCurrentUser()
+            .then((freshUser) => {
+                if (active) {
+                    setUser(freshUser);
+                }
+            })
+            .catch(() => {
+                if (active) {
+                    clearStoredAuth();
+                    setUser(null);
+                }
+            })
+            .finally(() => {
+                if (active) {
+                    setAuthLoading(false);
+                }
+            });
+
+        return () => {
+            active = false;
+        };
+    }, []);
+
+    useEffect(() => {
+        const handleUnauthorized = () => {
+            setUser(null);
+        };
+        window.addEventListener('ims:unauthorized', handleUnauthorized);
+        return () => window.removeEventListener('ims:unauthorized', handleUnauthorized);
+    }, []);
+
+    const login = async (email, password) => {
+        const loggedInUser = await api.login(email, password);
         setUser(loggedInUser);
-        localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(loggedInUser));
         return loggedInUser;
     };
 
     const loginAsRole = async (role) => {
         const loggedInUser = await api.loginByRole(role);
         setUser(loggedInUser);
-        localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(loggedInUser));
         return loggedInUser;
     };
 
-    const logout = () => {
+    const logout = async () => {
+        await api.logout();
         setUser(null);
-        localStorage.removeItem(USER_STORAGE_KEY);
     };
 
     return (
-        <AuthContext.Provider value={{ user, login, loginAsRole, logout }}>
+        <AuthContext.Provider value={{ user, authLoading, login, loginAsRole, logout }}>
             {children}
         </AuthContext.Provider>
     );

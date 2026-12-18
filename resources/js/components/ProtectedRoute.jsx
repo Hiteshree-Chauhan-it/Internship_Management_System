@@ -10,7 +10,15 @@ export const ROLE_HOME = {
 };
 
 export default function ProtectedRoute({ allowedRoles, children }) {
-    const { user } = useAuth();
+    const { user, authLoading } = useAuth();
+
+    if (authLoading) {
+        return (
+            <div className="min-h-screen bg-slate-50 flex items-center justify-center text-sm text-slate-500">
+                Verifying session...
+            </div>
+        );
+    }
 
     if (!user) {
         return <Navigate to="/login" replace />;

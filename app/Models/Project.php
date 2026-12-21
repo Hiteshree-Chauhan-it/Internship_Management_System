@@ -177,7 +177,11 @@ class Project extends Model
             'description' => $this->description ?? $this->internshipRequest?->description ?? '',
             'technologies' => $technologies,
             'technologyStack' => implode(', ', $technologies),
-            'companyName' => $this->company?->name ?? $this->internshipRequest?->company_name ?? '',
+            'internshipType' => $this->internshipRequest?->internship_type ?? InternshipRequest::TYPE_ONLY_INTERNSHIP,
+            'courseName' => $this->internshipRequest?->course_name ?? '',
+            'companyName' => $this->company?->name
+                ?? $this->internshipRequest?->company_name
+                ?? ($this->internshipRequest?->internship_type === InternshipRequest::TYPE_INHOUSE ? 'In-House (College)' : ''),
             'companyWebsite' => $this->company?->website ?? $this->internshipRequest?->company_website ?? '',
             'companyLinkedin' => $this->company?->linkedin ?? $this->internshipRequest?->company_linkedin ?? '',
             'startDate' => $this->internshipRequest?->start_date?->format('Y-m-d') ?? '',

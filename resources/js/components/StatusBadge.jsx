@@ -16,11 +16,23 @@ const STATUS_STYLES = {
   offline: 'bg-amber-50 text-amber-700 border-amber-200',
   hybrid: 'bg-teal-50 text-teal-700 border-teal-200',
   absent: 'bg-rose-50 text-rose-700 border-rose-200',
+  only_internship: 'bg-sky-50 text-sky-700 border-sky-200',
+  placed: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  inhouse: 'bg-violet-50 text-violet-700 border-violet-200',
+  not_started: 'bg-slate-100 text-slate-600 border-slate-200',
+  in_progress: 'bg-amber-50 text-amber-700 border-amber-200',
+  under_review: 'bg-indigo-50 text-indigo-700 border-indigo-200',
 };
 
 const STATUS_LABELS = {
   revision_required: 'Revision Required',
   evaluated: 'Reviewed',
+  only_internship: 'Only Internship',
+  placed: 'Already Placed',
+  inhouse: 'In-House',
+  not_started: 'Not Started',
+  in_progress: 'In Progress',
+  under_review: 'Under Review',
 };
 
 export default function StatusBadge({ status }) {

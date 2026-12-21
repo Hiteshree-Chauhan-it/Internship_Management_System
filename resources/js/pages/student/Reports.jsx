@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
   Calendar,
@@ -26,18 +27,27 @@ const WORK_MODE_OPTIONS = [
   { value: 'hybrid', label: 'Hybrid' },
 ];
 
-function getTaskStatus(taskSubmissions) {
-  if (!taskSubmissions || taskSubmissions.length === 0) return 'pending';
+function getDetailedTaskStatus(taskSubmissions) {
+  if (!taskSubmissions || taskSubmissions.length === 0) return 'not_started';
   const latest = taskSubmissions[0];
-  return latest.status === 'evaluated' ? 'reviewed' : latest.status;
+  if (latest.status === 'evaluated') return 'reviewed';
+  if (latest.status === 'revision_required') return 'revision_required';
+  return 'submitted';
+}
+
+function hasSubmissionForTask(taskSubmissions) {
+  return Array.isArray(taskSubmissions) && taskSubmissions.length > 0;
 }
 
 export default function StudentReports() {
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [project, setProject] = useState(null);
   const [tasks, setTasks] = useState([]);
   const [submissions, setSubmissions] = useState([]);
+  const [currentWeekNumber, setCurrentWeekNumber] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState('current'); // 'current' | 'submitted'
 
   const [selectedTask, setSelectedTask] = useState(null);
   const [selectedFile, setSelectedFile] = useState(null);
@@ -50,11 +60,26 @@ export default function StudentReports() {
 
   const loadData = async () => {
     setLoading(true);
-    const res = await api.getStudentDashboard(user.id);
-    setProject(res.project);
-    setTasks(res.tasks || []);
-    setSubmissions(res.submissions || []);
-    setLoading(false);
+    try {
+      const res = await api.getStudentDashboard(user.id);
+      setProject(res.project);
+      const loadedTasks = res.tasks || [];
+      setTasks(loadedTasks);
+      setSubmissions(res.submissions || []);
+      setCurrentWeekNumber(res.dashboardSummary?.currentWeek?.weekNumber || null);
+
+      const weekQuery = searchParams.get('week');
+      if (weekQuery && loadedTasks.length > 0) {
+        const target = loadedTasks.find((t) => String(t.weekNumber) === String(weekQuery));
+        if (target) {
+          setSelectedTask(target);
+        }
+      }
+    } catch (err) {
+      setError(err.message || 'Failed to load weekly tasks.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -73,6 +98,12 @@ export default function StudentReports() {
     setHoursWorked('40');
     setError('');
     setSuccess('');
+    setSearchParams({ week: String(task.weekNumber) });
+  };
+
+  const closeTask = () => {
+    setSelectedTask(null);
+    setSearchParams({});
   };
 
   const handleFileChange = (e) => {
@@ -176,7 +207,7 @@ export default function StudentReports() {
   // Classroom Task Detail View
   if (selectedTask) {
     const taskSubs = submissionsForTask(selectedTask.weekNumber);
-    const taskStatus = getTaskStatus(taskSubs);
+    const taskStatus = getDetailedTaskStatus(taskSubs);
     const latestSub = taskSubs[0];
     const isRevisionRequired = latestSub?.status === 'revision_required';
 
@@ -185,11 +216,11 @@ export default function StudentReports() {
         <div className="space-y-6">
           <button
             type="button"
-            onClick={() => setSelectedTask(null)}
+            onClick={closeTask}
             className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-600 hover:text-indigo-600 cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" />
-            <span>Back to Weekly Tasks</span>
+            <span>Back to Weekly Reports</span>
           </button>
 
           {isRevisionRequired && (
@@ -381,11 +412,12 @@ export default function StudentReports() {
                   onChange={(e) => setWorkMode(e.target.value)}
                   options={WORK_MODE_OPTIONS}
                   disabled={!project}
+                  required
                 />
 
                 <div>
                   <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                    Upload Document (.pdf, .doc, .docx)
+                    Upload Document (.pdf, .doc, .docx) <span className="text-rose-600">*</span>
                   </label>
                   <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-300 rounded-lg p-4 text-center hover:border-indigo-400 hover:bg-indigo-50/30 transition-colors cursor-pointer">
                     <Upload className="w-5 h-5 text-slate-400 mb-1.5" />
@@ -443,19 +475,39 @@ export default function StudentReports() {
     );
   }
 
-  // Classroom Task Cards Grid View
+  // Split tasks into Current/Upcoming vs Submitted
+  const currentAndUpcomingTasks = tasks.filter((t) => {
+    const subs = submissionsForTask(t.weekNumber);
+    return !hasSubmissionForTask(subs) || subs[0]?.status === 'revision_required';
+  });
+
+  const submittedTasks = tasks.filter((t) => {
+    const subs = submissionsForTask(t.weekNumber);
+    return hasSubmissionForTask(subs) && subs[0]?.status !== 'revision_required';
+  });
+
+  const activeTask =
+    currentAndUpcomingTasks.find((t) => t.weekNumber === currentWeekNumber) ||
+    currentAndUpcomingTasks[0] ||
+    null;
+
+  const upcomingAfterActive = activeTask
+    ? currentAndUpcomingTasks.filter((t) => t.id !== activeTask.id)
+    : [];
+
   return (
     <Layout title="Weekly Reports">
       <div className="space-y-6">
+        {/* Progress Header */}
         <div className="bg-white rounded-lg border border-slate-200 p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
-                Assigned Weekly Tasks
+                Weekly Internship Reports
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
                 {project
-                  ? `Active Project: ${project.id} — ${project.title}. Select a week to submit or view feedback.`
+                  ? `Active Project: ${project.id} — ${project.title}. Focus on your current report or review past submissions.`
                   : 'Tasks will unlock for submission once your internship project is allocated.'}
               </p>
             </div>
@@ -476,7 +528,6 @@ export default function StudentReports() {
             </div>
           </div>
 
-          {/* Minimum 5 Weeks Progress Bar */}
           <div className="pt-3 border-t border-slate-100">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-1.5">
               <span className="font-medium text-slate-700">
@@ -506,60 +557,255 @@ export default function StudentReports() {
           </div>
         </div>
 
-        {tasks.length === 0 ? (
-          <div className="bg-white rounded-lg border border-slate-200 p-10 text-center text-sm text-slate-500">
-            No weekly tasks have been assigned yet.
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {tasks.map((task) => {
-              const taskSubs = submissionsForTask(task.weekNumber);
-              const status = getTaskStatus(taskSubs);
-              const latestSub = taskSubs[0];
+        {/* Section Tabs: Current & Upcoming vs Submitted */}
+        <div className="flex items-center gap-2 border-b border-slate-200 pb-3">
+          <button
+            type="button"
+            onClick={() => setActiveTab('current')}
+            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+              activeTab === 'current'
+                ? 'bg-indigo-600 text-white'
+                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            Current &amp; Upcoming ({currentAndUpcomingTasks.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('submitted')}
+            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer ${
+              activeTab === 'submitted'
+                ? 'bg-indigo-600 text-white'
+                : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-50'
+            }`}
+          >
+            Submitted ({submittedTasks.length})
+          </button>
+        </div>
 
-              return (
-                <div
-                  key={task.id}
-                  onClick={() => openTask(task)}
-                  className="bg-white rounded-lg border border-slate-200 p-5 shadow-xs hover:border-indigo-300 hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between"
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2 mb-3">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full">
-                          Week {task.weekNumber}
-                        </span>
-                        {latestSub?.workMode && <StatusBadge status={latestSub.workMode} />}
+        {activeTab === 'current' ? (
+          <div className="space-y-6">
+            {/* Prominent Current Active Report */}
+            {activeTask ? (
+              (() => {
+                const activeSubs = submissionsForTask(activeTask.weekNumber);
+                const activeStatus = getDetailedTaskStatus(activeSubs);
+                const isRevision = activeStatus === 'revision_required';
+                return (
+                  <div className="bg-white rounded-xl border-2 border-indigo-200 p-6 shadow-xs space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-semibold uppercase tracking-wide text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full">
+                            Current Active Report • Week {activeTask.weekNumber}
+                          </span>
+                          <StatusBadge status={activeStatus} />
+                        </div>
+                        <h3 className="text-lg font-semibold text-slate-900 pt-1">
+                          {activeTask.title}
+                        </h3>
                       </div>
-                      <StatusBadge status={status} />
+                      <Button onClick={() => openTask(activeTask)}>
+                        {isRevision
+                          ? 'Upload Revision'
+                          : activeSubs.length > 0
+                            ? 'Continue Report'
+                            : 'Submit Report'}
+                      </Button>
                     </div>
 
-                    <h3 className="text-base font-semibold text-slate-900">
-                      {task.title}
-                    </h3>
-                    <p className="text-sm text-slate-600 mt-1.5 line-clamp-2">
-                      {task.description}
+                    <p className="text-sm text-slate-700 leading-relaxed">
+                      {activeTask.description}
                     </p>
-                  </div>
 
-                  <div className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                    <span className="inline-flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                      Due: {task.dueDate}
-                    </span>
-                    {latestSub?.marks !== null && latestSub?.marks !== undefined ? (
-                      <span className="font-semibold text-emerald-700">
-                        Marks: {latestSub.marks}/{latestSub.totalMarks || 100}
+                    <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+                      <span className="inline-flex items-center gap-1.5">
+                        <Calendar className="w-4 h-4 text-slate-400" />
+                        Deadline: <strong className="text-slate-800">{activeTask.dueDate}</strong>
                       </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-0.5 font-medium text-indigo-600">
-                        Open <ChevronRight className="w-3.5 h-3.5" />
-                      </span>
+                      {isRevision && activeSubs[0]?.revisionReason && (
+                        <span className="text-rose-700 font-medium">
+                          Revision Note: {activeSubs[0].revisionReason}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()
+            ) : (
+              <div className="bg-white rounded-lg border border-slate-200 p-8 text-center text-sm text-slate-500">
+                All assigned weekly reports have been submitted. Check the <strong>Submitted</strong> tab to view feedback and marks.
+              </div>
+            )}
+
+            {/* Next Upcoming Reports */}
+            {upcomingAfterActive.length > 0 && (
+              <div className="space-y-3">
+                <h3 className="text-sm font-semibold text-slate-800">
+                  Upcoming Weekly Reports ({upcomingAfterActive.length})
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {upcomingAfterActive.map((task) => {
+                    const taskSubs = submissionsForTask(task.weekNumber);
+                    const status = getDetailedTaskStatus(taskSubs);
+
+                    return (
+                      <div
+                        key={task.id}
+                        onClick={() => openTask(task)}
+                        className="bg-white rounded-lg border border-slate-200 p-5 shadow-xs hover:border-indigo-300 hover:shadow-sm transition-all cursor-pointer flex flex-col justify-between"
+                      >
+                        <div>
+                          <div className="flex items-center justify-between gap-2 mb-3">
+                            <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full">
+                              Week {task.weekNumber}
+                            </span>
+                            <StatusBadge status={status} />
+                          </div>
+
+                          <h4 className="text-base font-semibold text-slate-900">{task.title}</h4>
+                          <p className="text-sm text-slate-600 mt-1.5 line-clamp-2">
+                            {task.description}
+                          </p>
+                        </div>
+
+                        <div className="mt-5 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                          <span className="inline-flex items-center gap-1.5">
+                            <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                            Due: {task.dueDate}
+                          </span>
+                          <span className="inline-flex items-center gap-0.5 font-medium text-indigo-600">
+                            Open <ChevronRight className="w-3.5 h-3.5" />
+                          </span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Muted Compact Preview of Submitted Reports at Bottom */}
+            {submittedTasks.length > 0 && (
+              <div className="pt-2">
+                <div className="flex items-center justify-between mb-2.5">
+                  <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    Previously Submitted ({submittedTasks.length})
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('submitted')}
+                    className="text-xs font-medium text-indigo-600 hover:underline cursor-pointer"
+                  >
+                    View all submitted →
+                  </button>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 opacity-80">
+                  {submittedTasks.slice(0, 3).map((task) => {
+                    const latestSub = submissionsForTask(task.weekNumber)[0];
+                    const status = getDetailedTaskStatus([latestSub]);
+                    return (
+                      <div
+                        key={task.id}
+                        onClick={() => openTask(task)}
+                        className="bg-slate-50 rounded-lg border border-slate-200 p-4 hover:bg-white hover:border-indigo-200 transition-colors cursor-pointer"
+                      >
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <span className="text-xs font-medium text-slate-600">
+                            Week {task.weekNumber}
+                          </span>
+                          <StatusBadge status={status} />
+                        </div>
+                        <p className="text-sm font-medium text-slate-800 truncate">{task.title}</p>
+                        <p className="text-xs text-slate-500 mt-1">
+                          Submitted {latestSub?.submittedAt}
+                          {latestSub?.marks !== null && latestSub?.marks !== undefined
+                            ? ` • ${latestSub.marks}/${latestSub.totalMarks || 100}`
+                            : ''}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          /* Submitted Reports Tab */
+          <div className="space-y-4">
+            {submittedTasks.length === 0 ? (
+              <div className="bg-white rounded-lg border border-slate-200 p-10 text-center text-sm text-slate-500">
+                No weekly reports have been submitted yet.
+              </div>
+            ) : (
+              submittedTasks.map((task) => {
+                const taskSubs = submissionsForTask(task.weekNumber);
+                const latestSub = taskSubs[0];
+                const status = getDetailedTaskStatus(taskSubs);
+
+                return (
+                  <div
+                    key={task.id}
+                    className="bg-white rounded-lg border border-slate-200 p-5 shadow-xs space-y-3"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full">
+                            Week {task.weekNumber}
+                          </span>
+                          {latestSub?.workMode && <StatusBadge status={latestSub.workMode} />}
+                          <StatusBadge status={status} />
+                        </div>
+                        <h3 className="text-base font-semibold text-slate-900">{task.title}</h3>
+                      </div>
+
+                      <div className="flex items-center gap-2">
+                        {latestSub?.hasStoredFile !== false && latestSub?.attachmentName && (
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => handleDownload(latestSub)}
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                            <span>{latestSub.attachmentName}</span>
+                          </Button>
+                        )}
+                        <Button size="sm" variant="secondary" onClick={() => openTask(task)}>
+                          Details &amp; Revisions
+                        </Button>
+                      </div>
+                    </div>
+
+                    {latestSub?.summary && (
+                      <p className="text-sm text-slate-700 bg-slate-50 p-3 rounded-lg border border-slate-100">
+                        {latestSub.summary}
+                      </p>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+                      <div className="flex flex-wrap items-center gap-4">
+                        <span>Submitted: {latestSub?.submittedAt}</span>
+                        <span>Hours: {latestSub?.hoursWorked} hrs</span>
+                        <span>Version: Rev {latestSub?.revisionNumber || 1}</span>
+                      </div>
+                      {latestSub?.status === 'evaluated' && (
+                        <span className="font-semibold text-emerald-700">
+                          Marks: {latestSub.marks} / {latestSub.totalMarks || 100}
+                        </span>
+                      )}
+                    </div>
+
+                    {latestSub?.status === 'evaluated' && latestSub.guideFeedback && (
+                      <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+                        <span className="font-semibold">Faculty Feedback: </span>
+                        {latestSub.guideFeedback}
+                      </div>
                     )}
                   </div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
         )}
       </div>

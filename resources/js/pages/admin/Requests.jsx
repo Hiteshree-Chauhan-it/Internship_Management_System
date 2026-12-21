@@ -33,7 +33,9 @@ export default function AdminRequests() {
       !q ||
       r.studentName.toLowerCase().includes(q) ||
       r.rollNo.toLowerCase().includes(q) ||
-      r.companyName.toLowerCase().includes(q);
+      (r.companyName || '').toLowerCase().includes(q) ||
+      (r.courseName || '').toLowerCase().includes(q) ||
+      (r.facultyName || '').toLowerCase().includes(q);
     return matchesStatus && matchesSearch;
   });
 
@@ -52,10 +54,23 @@ export default function AdminRequests() {
     },
     {
       key: 'companyName',
-      label: 'Company',
+      label: 'Company / Track',
       render: (row) => (
-        <div>
-          <p className="font-medium text-slate-900">{row.companyName}</p>
+        <div className="space-y-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <p className="font-medium text-slate-900">
+              {row.internshipType === 'inhouse'
+                ? row.courseName || 'In-House Internship'
+                : row.companyName}
+            </p>
+            <StatusBadge status={row.internshipType || 'only_internship'} />
+          </div>
+          {row.internshipType === 'inhouse' && row.facultyName && (
+            <p className="text-xs text-slate-500">Faculty: {row.facultyName}</p>
+          )}
+          {row.packageCtc && (
+            <p className="text-xs text-emerald-700 font-medium">CTC: {row.packageCtc}</p>
+          )}
           {(row.companyWebsite || row.companyLinkedin) && (
             <div className="flex items-center gap-2 mt-0.5 text-xs">
               {row.companyWebsite && (

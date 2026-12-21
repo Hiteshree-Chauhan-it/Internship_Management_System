@@ -126,7 +126,7 @@ class StudentReportController extends Controller
 
         $taskTitle = $validated['task_title'] ?: ($weeklyTask?->title ?? "Week {$validated['week_number']} Report");
 
-        $submission = DB::transaction(function () use ($user, $project, $weeklyTask, $validated, $taskTitle) {
+        $submission = DB::transaction(function () use ($user, $project, $studentProject, $weeklyTask, $validated, $taskTitle) {
             $fileMeta = $this->storageService->storeReportFile(
                 $validated['file'],
                 $project,

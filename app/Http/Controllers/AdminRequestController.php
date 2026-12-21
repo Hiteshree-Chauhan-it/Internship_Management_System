@@ -10,15 +10,20 @@ use App\Models\Project;
 use App\Models\RequestReview;
 use App\Models\User;
 use App\Models\WeeklyTask;
+use App\Services\CompanyProjectMatchingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class AdminRequestController extends Controller
 {
+    public function __construct(private readonly CompanyProjectMatchingService $matchingService)
+    {
+    }
+
     public function dashboard(): JsonResponse
     {
-        $requests = InternshipRequest::with(['student.studentProfile', 'project'])
+        $requests = InternshipRequest::with(['student.studentProfile', 'project', 'studentProject.project', 'faculty', 'company'])
             ->orderByDesc('submitted_at')
             ->orderByDesc('id')
             ->get()
@@ -31,7 +36,8 @@ class AdminRequestController extends Controller
             ->map->toFrontendArray()
             ->values();
 
-        $companies = Company::orderBy('name')
+        $companies = Company::whereNull('canonical_company_id')
+            ->orderBy('name')
             ->get()
             ->map->toFrontendArray()
             ->values();
@@ -69,7 +75,7 @@ class AdminRequestController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $query = InternshipRequest::with(['student.studentProfile', 'project'])
+        $query = InternshipRequest::with(['student.studentProfile', 'project', 'studentProject.project', 'faculty', 'company'])
             ->orderByDesc('submitted_at')
             ->orderByDesc('id');
 
@@ -84,7 +90,7 @@ class AdminRequestController extends Controller
 
     public function show(InternshipRequest $internshipRequest): JsonResponse
     {
-        $internshipRequest->load(['student.studentProfile', 'project', 'reviews.admin']);
+        $internshipRequest->load(['student.studentProfile', 'project', 'studentProject.project', 'reviews.admin', 'faculty', 'company']);
 
         $guides = User::with('guideProfile')
             ->where('role', User::ROLE_GUIDE)
@@ -93,12 +99,85 @@ class AdminRequestController extends Controller
             ->map->toFrontendArray()
             ->values();
 
-        $project = $internshipRequest->project?->toFrontendArray();
+        $project = $internshipRequest->project?->toFrontendArray()
+            ?? $internshipRequest->studentProject?->project?->toFrontendArray();
+
+        $suggestions = $this->matchingService->suggestForRequest($internshipRequest);
 
         return response()->json([
             'request' => $internshipRequest->toFrontendArray(),
             'guides' => $guides,
             'project' => $project,
+            'suggestions' => $suggestions,
+        ]);
+    }
+
+    public function standardizeCompany(Request $request, InternshipRequest $internshipRequest): JsonResponse
+    {
+        if ($internshipRequest->internship_type === InternshipRequest::TYPE_INHOUSE) {
+            return response()->json([
+                'message' => 'In-house internships do not link to external companies.',
+            ], 422);
+        }
+
+        $validated = $request->validate([
+            'company_id' => ['nullable', 'integer', 'exists:companies,id'],
+            'company_name' => ['nullable', 'string', 'max:180'],
+        ]);
+
+        if (empty($validated['company_id']) && empty(trim((string) ($validated['company_name'] ?? '')))) {
+            return response()->json([
+                'message' => 'Select a canonical company or enter a standardized company name.',
+            ], 422);
+        }
+
+        $admin = $request->user();
+
+        $updated = DB::transaction(function () use ($internshipRequest, $validated, $admin) {
+            $canonical = null;
+            if (! empty($validated['company_id'])) {
+                $selected = Company::findOrFail($validated['company_id']);
+                $canonical = $selected->canonical_company_id
+                    ? ($selected->canonicalCompany ?? $selected)
+                    : $selected;
+            } else {
+                $canonical = $this->matchingService->findOrCreateCanonicalCompany(
+                    null,
+                    (string) $validated['company_name'],
+                    $internshipRequest->location,
+                    $internshipRequest->company_website,
+                    $internshipRequest->company_linkedin
+                );
+            }
+
+            if ($internshipRequest->company_id && $internshipRequest->company_id !== $canonical->id) {
+                $previousCompany = Company::find($internshipRequest->company_id);
+                if ($previousCompany && ! $previousCompany->canonical_company_id) {
+                    $this->matchingService->mergeCompanyIntoCanonical($previousCompany, $canonical);
+                }
+            }
+
+            $internshipRequest->update([
+                'company_id' => $canonical->id,
+                'company_name' => $canonical->name,
+            ]);
+
+            if ($internshipRequest->project) {
+                $internshipRequest->project->update(['company_id' => $canonical->id]);
+            }
+
+            ActivityLog::record(
+                $admin->id,
+                'company_standardized',
+                "Standardized request #{$internshipRequest->id} company to {$canonical->name}."
+            );
+
+            return $internshipRequest->fresh(['student.studentProfile', 'project', 'studentProject.project', 'faculty', 'company']);
+        });
+
+        return response()->json([
+            'request' => $updated->toFrontendArray(),
+            'suggestions' => $this->matchingService->suggestForRequest($updated),
         ]);
     }
 
@@ -126,7 +205,7 @@ class AdminRequestController extends Controller
             'remarks' => [$status === InternshipRequest::STATUS_REJECTED ? 'required' : 'nullable', 'string', 'max:2000'],
         ])->validate();
 
-        if ($status === InternshipRequest::STATUS_REJECTED && $internshipRequest->project()->exists()) {
+        if ($status === InternshipRequest::STATUS_REJECTED && ($internshipRequest->project()->exists() || $internshipRequest->studentProject()->exists())) {
             return response()->json([
                 'message' => 'Cannot reject an internship request that already has an allocated project.',
             ], 422);
@@ -151,10 +230,11 @@ class AdminRequestController extends Controller
             ]);
 
             $statusLabel = ucfirst($status);
+            $targetLabel = $internshipRequest->company_name ?: "In-House ({$internshipRequest->course_name})";
             Notification::create([
                 'user_id' => $internshipRequest->student_id,
                 'title' => "Internship Request {$statusLabel}",
-                'message' => trim("Your request for {$internshipRequest->company_name} was {$status}. {$remarksText}"),
+                'message' => trim("Your request for {$targetLabel} was {$status}. {$remarksText}"),
             ]);
 
             ActivityLog::record(
@@ -163,7 +243,7 @@ class AdminRequestController extends Controller
                 "Marked internship request #{$internshipRequest->id} as {$status}."
             );
 
-            return $internshipRequest->fresh(['student.studentProfile', 'project']);
+            return $internshipRequest->fresh(['student.studentProfile', 'project', 'studentProject.project', 'faculty', 'company']);
         });
 
         return response()->json([

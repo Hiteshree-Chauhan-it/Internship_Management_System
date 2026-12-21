@@ -40,6 +40,16 @@ async function request(path, options = {}) {
     headers,
   });
 
+  if (response.status === 401 && !options.skipAuthReset) {
+    setAuthToken('');
+    try {
+      localStorage.removeItem('ims_current_user');
+    } catch {
+      // Ignore storage errors
+    }
+    window.dispatchEvent(new Event('ims:unauthorized'));
+  }
+
   const contentType = response.headers.get('content-type') || '';
   const data = contentType.includes('application/json')
     ? await response.json()
@@ -55,12 +65,56 @@ async function request(path, options = {}) {
   return data;
 }
 
+function uploadWithProgress(path, formData, onProgress) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${API_BASE}${path}`);
+    xhr.setRequestHeader('Accept', 'application/json');
+    const token = getAuthToken();
+    if (token) {
+      xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    }
+
+    if (xhr.upload && typeof onProgress === 'function') {
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && event.total > 0) {
+          onProgress(Math.round((event.loaded / event.total) * 100));
+        }
+      };
+    }
+
+    xhr.onload = () => {
+      let data = null;
+      try {
+        data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      } catch {
+        data = null;
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300) {
+        if (typeof onProgress === 'function') onProgress(100);
+        resolve(data);
+        return;
+      }
+
+      const firstValidationError = data?.errors
+        ? Object.values(data.errors).flat()[0]
+        : null;
+      reject(new Error(firstValidationError || data?.message || `Request failed (${xhr.status})`));
+    };
+
+    xhr.onerror = () => reject(new Error('Network error while uploading file.'));
+    xhr.send(formData);
+  });
+}
+
 export const api = {
-  // Auth
+  // Auth & Profile Password Management
   async login(email, password = 'password123') {
     const data = await request('/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
+      skipAuthReset: true,
     });
     setAuthToken(data.token);
     return data.user;
@@ -81,13 +135,45 @@ export const api = {
   async logout() {
     try {
       if (getAuthToken()) {
-        await request('/logout', { method: 'POST' });
+        await request('/logout', { method: 'POST', skipAuthReset: true });
       }
     } catch {
       // Ignore logout network errors
     } finally {
       setAuthToken('');
     }
+  },
+
+  async changePassword({ currentPassword, newPassword, confirmPassword }) {
+    return request('/profile/change-password', {
+      method: 'POST',
+      body: JSON.stringify({
+        current_password: currentPassword,
+        password: newPassword,
+        password_confirmation: confirmPassword,
+      }),
+    });
+  },
+
+  async forgotPassword(email) {
+    return request('/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+      skipAuthReset: true,
+    });
+  },
+
+  async resetPassword({ email, token, password, confirmPassword }) {
+    return request('/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({
+        email,
+        token,
+        password,
+        password_confirmation: confirmPassword,
+      }),
+      skipAuthReset: true,
+    });
   },
 
   // Notifications
@@ -111,12 +197,49 @@ export const api = {
     return request('/student/dashboard');
   },
 
-  async submitInternshipRequest(_student, payload) {
+  async searchCompanies(query = '') {
+    const qs = query ? `?q=${encodeURIComponent(query)}` : '';
+    const data = await request(`/student/companies${qs}`);
+    return data.companies || [];
+  },
+
+  async submitInternshipRequest(_student, payload, onProgress) {
+    if (payload.offerLetterFile) {
+      const formData = new FormData();
+      Object.entries(payload).forEach(([key, value]) => {
+        if (key === 'offerLetterFile' || value === undefined || value === null || value === '') {
+          return;
+        }
+        formData.append(key, String(value));
+      });
+      formData.append('offer_letter', payload.offerLetterFile);
+      const data = await uploadWithProgress('/student/requests', formData, onProgress);
+      return data.request;
+    }
+
     const data = await request('/student/requests', {
       method: 'POST',
       body: JSON.stringify(payload),
     });
     return data.request;
+  },
+
+  async fetchOfferLetterBlobUrl(requestId, inline = false) {
+    const token = getAuthToken();
+    const res = await fetch(
+      `${API_BASE}/requests/${requestId}/offer-letter${inline ? '?inline=1' : ''}`,
+      {
+        headers: {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      }
+    );
+    if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      throw new Error(data?.message || 'Could not load the offer letter PDF.');
+    }
+    const blob = await res.blob();
+    return URL.createObjectURL(blob);
   },
 
   async submitWeeklyReport(_student, payload) {
@@ -188,15 +311,20 @@ export const api = {
   },
 
   async getRequestById(id) {
-    const [reqRes, guideRes] = await Promise.all([
-      request(`/admin/requests/${id}`),
-      request('/admin/guides'),
-    ]);
+    const res = await request(`/admin/requests/${id}`);
     return {
-      request: reqRes.request,
-      project: reqRes.project || null,
-      guides: guideRes.guides || [],
+      request: res.request,
+      project: res.project || null,
+      guides: res.guides || [],
+      suggestions: res.suggestions || { companies: [], projects: [] },
     };
+  },
+
+  async standardizeRequestCompany(requestId, payload) {
+    return request(`/admin/requests/${requestId}/standardize-company`, {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    });
   },
 
   async reviewRequest(id, status, adminRemarks) {
@@ -229,6 +357,13 @@ export const api = {
       body: JSON.stringify(company),
     });
     return data.company;
+  },
+
+  async mergeCompany(duplicateCompanyId, canonicalCompanyId) {
+    return request(`/admin/companies/${duplicateCompanyId}/merge`, {
+      method: 'PUT',
+      body: JSON.stringify({ canonical_company_id: Number(canonicalCompanyId) }),
+    });
   },
 
   async reassignProjectGuide(projectId, guideId) {

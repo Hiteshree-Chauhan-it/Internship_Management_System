@@ -63,10 +63,34 @@ export default function AdminRecords() {
     { key: 'department', label: 'Department' },
     { key: 'cgpa', label: 'CGPA' },
     {
+      key: 'progress',
+      label: 'Weekly Reports',
+      render: (row) => (
+        <span className="text-xs font-medium text-slate-700">
+          {row.completedWeeksCount ?? 0} / {row.minRequiredWeeks ?? 5} weeks
+        </span>
+      ),
+    },
+    {
+      key: 'attendance',
+      label: 'Attendance',
+      render: (row) => (
+        <span className="text-xs font-medium text-slate-700">
+          {row.attendanceTotal > 0
+            ? `${row.attendancePresent}/${row.attendanceTotal} (${Math.round((row.attendancePresent / row.attendanceTotal) * 100)}%)`
+            : '—'}
+        </span>
+      ),
+    },
+    {
       key: 'allocation',
       label: 'Allocation',
       render: (row) => {
-        const proj = projects.find((p) => p.studentId === row.id);
+        const proj = projects.find(
+          (p) =>
+            p.studentId === row.id ||
+            (p.teamMembers || []).some((m) => m.studentId === row.id)
+        );
         return proj ? (
           <div className="flex items-center gap-2">
             <StatusBadge status="allocated" />

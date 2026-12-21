@@ -3,20 +3,48 @@
 namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
+use App\Models\AssessmentAttendance;
 use App\Models\Company;
 use App\Models\User;
+use App\Services\CompanyProjectMatchingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
 class AdminRecordController extends Controller
 {
+    public function __construct(private readonly CompanyProjectMatchingService $matchingService)
+    {
+    }
+
     public function students(): JsonResponse
     {
-        $students = User::with('studentProfile')
+        $minRequired = (int) config('internship.min_weekly_reports', 5);
+
+        $students = User::with([
+            'studentProfile',
+            'submissions',
+        ])
             ->where('role', User::ROLE_STUDENT)
             ->orderBy('name')
             ->get()
-            ->map->toFrontendArray()
+            ->map(function (User $student) use ($minRequired) {
+                $data = $student->toFrontendArray();
+                $completedWeeks = $student->submissions->pluck('week_number')->unique()->count();
+
+                $attendances = AssessmentAttendance::where('student_id', $student->id)->get();
+                $totalAtt = $attendances->count();
+                $presentAtt = $attendances->whereIn('attendance_type', [
+                    AssessmentAttendance::TYPE_ONLINE,
+                    AssessmentAttendance::TYPE_OFFLINE,
+                ])->count();
+
+                $data['completedWeeksCount'] = $completedWeeks;
+                $data['minRequiredWeeks'] = $minRequired;
+                $data['attendancePresent'] = $presentAtt;
+                $data['attendanceTotal'] = $totalAtt;
+
+                return $data;
+            })
             ->values();
 
         return response()->json([
@@ -40,7 +68,8 @@ class AdminRecordController extends Controller
 
     public function companies(): JsonResponse
     {
-        $companies = Company::orderBy('name')
+        $companies = Company::whereNull('canonical_company_id')
+            ->orderBy('name')
             ->get()
             ->map->toFrontendArray()
             ->values();
@@ -69,6 +98,17 @@ class AdminRecordController extends Controller
             'website' => ['nullable', 'url:http,https', 'max:255'],
             'linkedin' => ['nullable', 'url:http,https', 'max:255'],
         ])->validate();
+
+        $normalized = Company::normalizeName($validated['name']);
+        $existing = Company::whereNull('canonical_company_id')
+            ->where('normalized_name', $normalized)
+            ->first();
+
+        if ($existing) {
+            return response()->json([
+                'message' => "A standardized company matching '{$existing->name}' already exists.",
+            ], 422);
+        }
 
         $company = Company::create([
             'name' => trim($validated['name']),
@@ -119,6 +159,30 @@ class AdminRecordController extends Controller
 
         return response()->json([
             'company' => $company->fresh()->toFrontendArray(),
+        ]);
+    }
+
+    public function mergeCompany(Request $request, Company $company): JsonResponse
+    {
+        $validated = $request->validate([
+            'canonical_company_id' => ['required', 'integer', 'exists:companies,id', 'different:id'],
+        ]);
+
+        $canonical = Company::findOrFail($validated['canonical_company_id']);
+        if ($canonical->id === $company->id) {
+            return response()->json(['message' => 'Cannot merge a company into itself.'], 422);
+        }
+
+        $this->matchingService->mergeCompanyIntoCanonical($company, $canonical);
+
+        ActivityLog::record(
+            $request->user()->id,
+            'company_merged',
+            "Merged duplicate company {$company->name} into canonical company {$canonical->name}."
+        );
+
+        return response()->json([
+            'canonicalCompany' => $canonical->fresh()->toFrontendArray(),
         ]);
     }
 

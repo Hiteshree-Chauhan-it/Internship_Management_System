@@ -25,6 +25,7 @@ class InternshipWorkflowTest extends TestCase
     {
         parent::setUp();
         Storage::fake('reports');
+        Storage::fake('offer_letters');
         $this->seed(DatabaseSeeder::class);
     }
 
@@ -589,5 +590,302 @@ class InternshipWorkflowTest extends TestCase
         $aaravNotif = Notification::where('user_id', $aarav->id)->firstOrFail();
         Sanctum::actingAs($priya);
         $this->putJson("/api/notifications/{$aaravNotif->id}/read")->assertForbidden();
+    }
+
+    public function test_placed_and_inhouse_internship_requests_validation_and_allocation(): void
+    {
+        $rohan = User::where('email', 'rohan.d@college.edu')->firstOrFail();
+        $karan = User::where('email', 'karan.mehta@college.edu')->firstOrFail();
+        $guideMeera = User::where('email', 'guide@college.edu')->firstOrFail();
+        $admin = User::where('email', 'admin@college.edu')->firstOrFail();
+
+        // 1. Placed internship requires packageCtc and rejects negative packageCtc
+        Sanctum::actingAs($rohan);
+        $this->postJson('/api/student/requests', [
+            'internshipType' => 'placed',
+            'companyName' => 'Microsoft India',
+            'companyWebsite' => 'https://www.microsoft.com',
+            'companyLinkedin' => 'https://www.linkedin.com/company/microsoft',
+            'location' => 'Hyderabad, TS',
+            'roleTitle' => 'Software Engineer Intern',
+            'duration' => '24 Weeks',
+            'startDate' => '2026-02-01',
+            'endDate' => '2026-07-15',
+            'stipend' => '₹45,000 / month',
+            'offerLetterRef' => 'MSFT-PLACED-2026.pdf',
+            'description' => 'Full-time conversion placement internship.',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['package_ctc']);
+
+        $placedRes = $this->postJson('/api/student/requests', [
+            'internshipType' => 'placed',
+            'companyName' => 'Microsoft India',
+            'companyWebsite' => 'https://www.microsoft.com',
+            'companyLinkedin' => 'https://www.linkedin.com/company/microsoft',
+            'location' => 'Hyderabad, TS',
+            'roleTitle' => 'Software Engineer Intern',
+            'duration' => '24 Weeks',
+            'startDate' => '2026-02-01',
+            'endDate' => '2026-07-15',
+            'stipend' => '₹45,000 / month',
+            'packageCtc' => '₹18 LPA',
+            'offerLetterRef' => 'MSFT-PLACED-2026.pdf',
+            'description' => 'Full-time conversion placement internship.',
+        ]);
+        $placedRes->assertCreated()
+            ->assertJsonPath('request.internshipType', 'placed')
+            ->assertJsonPath('request.packageCtc', '₹18 LPA');
+
+        // 2. In-house internship does NOT require company details, requires facultyId + courseName
+        Sanctum::actingAs($karan);
+        $this->postJson('/api/student/requests', [
+            'internshipType' => 'inhouse',
+            'roleTitle' => 'Smart Campus IoT Portal',
+            'duration' => '16 Weeks',
+            'startDate' => '2026-02-05',
+            'endDate' => '2026-05-25',
+            'description' => 'In-house department project.',
+        ])->assertUnprocessable()->assertJsonValidationErrors(['faculty_id', 'course_name']);
+
+        // Non-guide user rejected as faculty mentor
+        $this->postJson('/api/student/requests', [
+            'internshipType' => 'inhouse',
+            'facultyId' => $admin->id,
+            'courseName' => 'Embedded Systems & IoT',
+            'roleTitle' => 'Smart Campus IoT Portal',
+            'duration' => '16 Weeks',
+            'startDate' => '2026-02-05',
+            'endDate' => '2026-05-25',
+            'description' => 'In-house department project.',
+        ])->assertUnprocessable();
+
+        // Valid in-house submission succeeds without company fields
+        $inhouseRes = $this->postJson('/api/student/requests', [
+            'internshipType' => 'inhouse',
+            'facultyId' => $guideMeera->id,
+            'courseName' => 'Full Stack Web Development',
+            'roleTitle' => 'Smart Campus Portal',
+            'duration' => '16 Weeks',
+            'startDate' => '2026-02-05',
+            'endDate' => '2026-05-25',
+            'description' => 'Building college portal modules under faculty mentorship.',
+        ]);
+        $inhouseRes->assertCreated()
+            ->assertJsonPath('request.internshipType', 'inhouse')
+            ->assertJsonPath('request.facultyId', $guideMeera->id)
+            ->assertJsonPath('request.facultyName', $guideMeera->name)
+            ->assertJsonPath('request.courseName', 'Full Stack Web Development')
+            ->assertJsonPath('request.companyName', 'In-House (College)');
+
+        // Duplicate active in-house submission blocked
+        $this->postJson('/api/student/requests', [
+            'internshipType' => 'inhouse',
+            'facultyId' => $guideMeera->id,
+            'courseName' => 'Full Stack Web Development',
+            'roleTitle' => 'Smart Campus Portal',
+            'duration' => '16 Weeks',
+            'startDate' => '2026-02-05',
+            'endDate' => '2026-05-25',
+            'description' => 'Duplicate attempt.',
+        ])->assertUnprocessable();
+
+        // Student dashboard returns guides list for in-house dropdown
+        $this->getJson('/api/student/dashboard')
+            ->assertOk()
+            ->assertJsonStructure(['guides']);
+
+        // Admin approves and allocates in-house request cleanly
+        $inhouseId = $inhouseRes->json('request.id');
+        Sanctum::actingAs($admin);
+        $this->putJson("/api/admin/requests/{$inhouseId}/approve", [
+            'adminRemarks' => 'In-house faculty mentor confirmed.',
+        ])->assertOk();
+
+        $this->postJson("/api/admin/projects/{$inhouseId}/allocate-guide", [
+            'guideId' => $guideMeera->id,
+            'projectTitle' => 'Smart Campus Portal',
+        ])->assertCreated();
+    }
+
+    public function test_company_standardization_smart_project_matching_and_offer_letter_pdf(): void
+    {
+        $rohan = User::where('email', 'rohan.d@college.edu')->firstOrFail();
+        $karan = User::where('email', 'karan.mehta@college.edu')->firstOrFail();
+        $priya = User::where('email', 'priya.patel@college.edu')->firstOrFail();
+        $admin = User::where('email', 'admin@college.edu')->firstOrFail();
+        $guideMeera = User::where('email', 'guide@college.edu')->firstOrFail();
+
+        // Admin creates ISRO canonical company
+        Sanctum::actingAs($admin);
+        $isro = $this->postJson('/api/admin/companies', [
+            'name' => 'Indian Space Research Organisation (ISRO)',
+            'location' => 'Bengaluru, KA',
+            'industry' => 'Aerospace & Research',
+            'hrContact' => 'campus@isro.gov.in',
+        ])->assertCreated()->json('company');
+
+        // Student autocomplete finds ISRO by abbreviation
+        Sanctum::actingAs($rohan);
+        $this->getJson('/api/student/companies?q=ISRO')
+            ->assertOk()
+            ->assertJsonFragment(['name' => 'Indian Space Research Organisation (ISRO)']);
+
+        // Invalid offer letter (.txt) rejected
+        $badOffer = UploadedFile::fake()->create('offer.txt', 50, 'text/plain');
+        $this->post('/api/student/requests', [
+            'internshipType' => 'only_internship',
+            'companyName' => 'ISRO',
+            'companyWebsite' => 'https://www.isro.gov.in',
+            'companyLinkedin' => 'https://www.linkedin.com/company/isro',
+            'location' => 'Bengaluru, KA',
+            'roleTitle' => 'Research Intern',
+            'projectTitle' => 'Internship Management System',
+            'duration' => '12 Weeks',
+            'startDate' => '2027-01-01',
+            'endDate' => '2027-03-25',
+            'offer_letter' => $badOffer,
+            'description' => 'Satellite telemetry portal development.',
+        ], ['Accept' => 'application/json'])->assertUnprocessable();
+
+        // Student 1 submits with abbreviation "ISRO" and valid offer letter PDF -> resolves to canonical ISRO
+        $pdfOffer1 = UploadedFile::fake()->create('ISRO_Offer_Rohan.pdf', 150, 'application/pdf');
+        $req1Res = $this->post('/api/student/requests', [
+            'internshipType' => 'only_internship',
+            'companyName' => 'ISRO',
+            'companyWebsite' => 'https://www.isro.gov.in',
+            'companyLinkedin' => 'https://www.linkedin.com/company/isro',
+            'location' => 'Bengaluru, KA',
+            'roleTitle' => 'Research Intern',
+            'projectTitle' => 'Internship Management System',
+            'duration' => '12 Weeks',
+            'startDate' => '2027-01-01',
+            'endDate' => '2027-03-25',
+            'offer_letter' => $pdfOffer1,
+            'description' => 'Satellite telemetry and internship management portal.',
+        ], ['Accept' => 'application/json'])->assertCreated();
+
+        $req1Id = $req1Res->json('request.id');
+        $this->assertEquals($isro['id'], $req1Res->json('request.companyId'));
+        $this->assertTrue($req1Res->json('request.hasOfferLetter'));
+
+        $req1Model = InternshipRequest::findOrFail($req1Id);
+        Storage::disk('offer_letters')->assertExists($req1Model->offer_letter_path);
+
+        // Unrelated student cannot download Rohan's offer letter
+        Sanctum::actingAs($priya);
+        $this->get("/api/requests/{$req1Id}/offer-letter")->assertForbidden();
+
+        // Admin approves & creates project for Student 1
+        Sanctum::actingAs($admin);
+        $this->get("/api/requests/{$req1Id}/offer-letter")->assertOk();
+        $this->putJson("/api/admin/requests/{$req1Id}/approve", ['adminRemarks' => 'Offer PDF verified.'])->assertOk();
+        $projCode = $this->postJson("/api/admin/projects/{$req1Id}/allocate-guide", [
+            'guideId' => $guideMeera->id,
+            'projectTitle' => 'Internship Management System',
+        ])->assertCreated()->json('projectId');
+
+        // Student 2 enters full ISRO name + similar project title "Internship Portal"
+        Sanctum::actingAs($karan);
+        $pdfOffer2 = UploadedFile::fake()->create('ISRO_Offer_Karan.pdf', 140, 'application/pdf');
+        $req2Res = $this->post('/api/student/requests', [
+            'internshipType' => 'only_internship',
+            'companyName' => 'Indian Space Research Organisation (ISRO)',
+            'companyWebsite' => 'https://www.isro.gov.in',
+            'companyLinkedin' => 'https://www.linkedin.com/company/isro',
+            'location' => 'Bengaluru, KA',
+            'roleTitle' => 'Software Intern',
+            'projectTitle' => 'Internship Portal',
+            'duration' => '12 Weeks',
+            'startDate' => '2027-01-01',
+            'endDate' => '2027-03-25',
+            'offer_letter' => $pdfOffer2,
+            'description' => 'Developing internship management portal modules.',
+        ], ['Accept' => 'application/json'])->assertCreated();
+
+        $req2Id = $req2Res->json('request.id');
+        $this->assertEquals($isro['id'], $req2Res->json('request.companyId'));
+
+        // Admin sees Smart Matching suggestion for PRJ-XXXX-XXX
+        Sanctum::actingAs($admin);
+        $detail = $this->getJson("/api/admin/requests/{$req2Id}")->assertOk();
+        $suggestedIds = collect($detail->json('suggestions.projects'))->pluck('id')->all();
+        $this->assertContains($projCode, $suggestedIds);
+
+        // Admin assigns Student 2 to the existing project (reusing Project ID)
+        $this->putJson("/api/admin/requests/{$req2Id}/approve", ['adminRemarks' => 'Confirmed shared project.'])->assertOk();
+        $assignedCode = $this->postJson("/api/admin/projects/{$req2Id}/allocate-guide", [
+            'guideId' => $guideMeera->id,
+            'projectTitle' => 'Internship Management System',
+            'sharedProjectId' => $projCode,
+        ])->assertCreated()->json('projectId');
+
+        $this->assertEquals($projCode, $assignedCode);
+    }
+
+    public function test_student_dashboard_summary_alerts_and_password_management(): void
+    {
+        $aarav = User::where('email', 'aarav.sharma@college.edu')->firstOrFail();
+        Sanctum::actingAs($aarav);
+
+        // Dashboard summary returns dynamic attendance, reports, currentWeek, upcomingSubmissions, alerts
+        $dash = $this->getJson('/api/student/dashboard')->assertOk();
+        $dash->assertJsonStructure([
+            'dashboardSummary' => [
+                'attendance' => ['total', 'present', 'absent', 'percentage'],
+                'reports' => ['minimumRequired', 'submittedCount', 'reviewedCount', 'pendingReviewCount', 'remainingRequired', 'progressPct'],
+                'currentWeek',
+                'upcomingSubmissions',
+                'alerts',
+            ],
+        ]);
+        $this->assertLessThanOrEqual(2, count($dash->json('dashboardSummary.upcomingSubmissions')));
+        $this->assertGreaterThan(0, count($dash->json('dashboardSummary.alerts')));
+
+        // Change password rejects wrong current password
+        $this->postJson('/api/profile/change-password', [
+            'current_password' => 'wrongpass',
+            'password' => 'NewPass123',
+            'password_confirmation' => 'NewPass123',
+        ])->assertUnprocessable();
+
+        // Change password succeeds with valid input
+        $this->postJson('/api/profile/change-password', [
+            'current_password' => 'password123',
+            'password' => 'NewPass123',
+            'password_confirmation' => 'NewPass123',
+        ])->assertOk();
+
+        $this->postJson('/api/login', [
+            'email' => 'aarav.sharma@college.edu',
+            'password' => 'NewPass123',
+        ])->assertOk();
+
+        // Forgot & Reset password flow (one-time token)
+        $forgot = $this->postJson('/api/forgot-password', [
+            'email' => 'aarav.sharma@college.edu',
+        ])->assertOk();
+
+        $resetToken = $forgot->json('devResetToken');
+        $this->assertNotEmpty($resetToken);
+
+        $this->postJson('/api/reset-password', [
+            'email' => 'aarav.sharma@college.edu',
+            'token' => $resetToken,
+            'password' => 'ResetPass456',
+            'password_confirmation' => 'ResetPass456',
+        ])->assertOk();
+
+        // Token cannot be reused
+        $this->postJson('/api/reset-password', [
+            'email' => 'aarav.sharma@college.edu',
+            'token' => $resetToken,
+            'password' => 'AnotherPass789',
+            'password_confirmation' => 'AnotherPass789',
+        ])->assertUnprocessable();
+
+        // Login succeeds with reset password
+        $this->postJson('/api/login', [
+            'email' => 'aarav.sharma@college.edu',
+            'password' => 'ResetPass456',
+        ])->assertOk();
     }
 }

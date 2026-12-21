@@ -50,7 +50,23 @@ export default function AdminDashboard() {
         </div>
       ),
     },
-    { key: 'companyName', label: 'Company' },
+    {
+      key: 'companyName',
+      label: 'Company / Track',
+      render: (row) => (
+        <div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="font-medium text-slate-900">
+              {row.internshipType === 'inhouse' ? row.courseName || 'In-House' : row.companyName}
+            </span>
+            <StatusBadge status={row.internshipType || 'only_internship'} />
+          </div>
+          {row.internshipType === 'inhouse' && row.facultyName && (
+            <p className="text-xs text-slate-500 mt-0.5">Faculty: {row.facultyName}</p>
+          )}
+        </div>
+      ),
+    },
     { key: 'roleTitle', label: 'Role' },
     { key: 'submittedAt', label: 'Submitted' },
     {

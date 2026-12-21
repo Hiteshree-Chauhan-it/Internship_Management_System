@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { GraduationCap, ShieldCheck, UserCheck, Users, BookOpen } from 'lucide-react';
 import { useAuth } from '../AuthContext';
 import { ROLE_HOME } from '../components/ProtectedRoute';
@@ -117,6 +117,11 @@ export default function Login() {
               placeholder="••••••••"
               required
             />
+            <div className="flex justify-end -mt-2">
+              <Link to="/forgot-password" className="text-xs font-medium text-indigo-600 hover:underline">
+                Forgot password?
+              </Link>
+            </div>
             <Button type="submit" className="w-full" disabled={loading}>
               {loading ? 'Signing in...' : 'Sign In'}
             </Button>

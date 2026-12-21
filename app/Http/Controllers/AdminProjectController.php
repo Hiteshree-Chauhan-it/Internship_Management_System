@@ -165,10 +165,11 @@ class AdminProjectController extends Controller
                 'message' => "{$project->guide?->name} has been assigned to your project {$project->project_code}. {$generatedCount} weekly assignments generated.",
             ]);
 
+            $contextLabel = $lockedRequest->company_name ?: "In-House ({$lockedRequest->course_name})";
             Notification::create([
                 'user_id' => $project->guide_id,
                 'title' => $sharedProject ? 'Student Added to Shared Project' : 'New Project Assigned',
-                'message' => "Student {$lockedRequest->student?->name} allocated to {$project->project_code} ({$lockedRequest->company_name}).",
+                'message' => "Student {$lockedRequest->student?->name} allocated to {$project->project_code} ({$contextLabel}).",
             ]);
 
             ActivityLog::record(

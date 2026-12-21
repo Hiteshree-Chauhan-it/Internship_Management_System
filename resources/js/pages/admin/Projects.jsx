@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, UserPlus } from 'lucide-react';
+import { Plus, UserPlus, GitMerge } from 'lucide-react';
 import Layout from '../../components/Layout';
 import DataTable from '../../components/DataTable';
 import StatusBadge from '../../components/StatusBadge';
@@ -24,6 +24,8 @@ export default function AdminProjects() {
 
   const [assignModal, setAssignModal] = useState(null);
   const [selectedGuide, setSelectedGuide] = useState('');
+  const [mergeModal, setMergeModal] = useState(null);
+  const [canonicalTargetId, setCanonicalTargetId] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
   const loadData = async () => {
@@ -80,6 +82,20 @@ export default function AdminProjects() {
     }
   };
 
+  const handleMergeCompany = async (e) => {
+    e.preventDefault();
+    if (!mergeModal || !canonicalTargetId) return;
+    setErrorMsg('');
+    try {
+      await api.mergeCompany(mergeModal.id, canonicalTargetId);
+      setMergeModal(null);
+      setCanonicalTargetId('');
+      await loadData();
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to merge duplicate company.');
+    }
+  };
+
   const filteredProjects = projects.filter((p) => {
     const q = search.toLowerCase();
     return (
@@ -103,13 +119,24 @@ export default function AdminProjects() {
     { key: 'companyName', label: 'Company' },
     {
       key: 'studentName',
-      label: 'Student',
-      render: (row) => (
-        <div>
-          <p className="font-medium text-slate-900">{row.studentName}</p>
-          <p className="text-xs text-slate-500">{row.rollNo}</p>
-        </div>
-      ),
+      label: 'Assigned Student(s)',
+      render: (row) => {
+        const members = row.teamMembers || [];
+        return (
+          <div>
+            <p className="font-medium text-slate-900">
+              {members.length > 1
+                ? `${members.length} Students (Shared)`
+                : row.studentName}
+            </p>
+            <p className="text-xs text-slate-500">
+              {members.length > 1
+                ? members.map((m) => m.studentName).join(', ')
+                : row.rollNo}
+            </p>
+          </div>
+        );
+      },
     },
     { key: 'guideName', label: 'Assigned Guide' },
     {
@@ -177,6 +204,25 @@ export default function AdminProjects() {
     { key: 'location', label: 'Location' },
     { key: 'industry', label: 'Industry' },
     { key: 'hrContact', label: 'HR Contact' },
+    {
+      key: 'actions',
+      label: 'Action',
+      render: (row) =>
+        companies.length > 1 ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              const other = companies.find((c) => c.id !== row.id);
+              setMergeModal(row);
+              setCanonicalTargetId(other ? String(other.id) : '');
+            }}
+          >
+            <GitMerge className="w-3.5 h-3.5" />
+            <span>Merge Duplicate</span>
+          </Button>
+        ) : null,
+    },
   ];
 
   return (
@@ -288,6 +334,37 @@ export default function AdminProjects() {
               Cancel
             </Button>
             <Button type="submit">Update Guide</Button>
+          </div>
+        </form>
+      </Modal>
+      {/* Merge Duplicate Company Modal */}
+      <Modal
+        isOpen={Boolean(mergeModal)}
+        onClose={() => setMergeModal(null)}
+        title={`Standardize / Merge "${mergeModal?.name || ''}"`}
+      >
+        <form onSubmit={handleMergeCompany} className="space-y-4">
+          <p className="text-xs text-slate-600">
+            Reassign all internship requests and projects from{' '}
+            <strong className="text-slate-900">{mergeModal?.name}</strong> to the selected canonical company record.
+          </p>
+          <Select
+            label="Canonical Company Record"
+            value={canonicalTargetId}
+            onChange={(e) => setCanonicalTargetId(e.target.value)}
+            options={companies
+              .filter((c) => c.id !== mergeModal?.id)
+              .map((c) => ({
+                value: String(c.id),
+                label: `${c.name} (${c.location})`,
+              }))}
+            required
+          />
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setMergeModal(null)}>
+              Cancel
+            </Button>
+            <Button type="submit">Merge into Canonical Company</Button>
           </div>
         </form>
       </Modal>

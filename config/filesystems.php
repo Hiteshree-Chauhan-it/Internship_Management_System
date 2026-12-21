@@ -13,6 +13,11 @@ return [
             'root' => storage_path('app/reports'),
             'throw' => false,
         ],
+        'offer_letters' => [
+            'driver' => 'local',
+            'root' => storage_path('app/offer_letters'),
+            'throw' => false,
+        ],
         'public' => [
             'driver' => 'local',
             'root' => storage_path('app/public'),

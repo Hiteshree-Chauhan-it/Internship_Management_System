@@ -7,6 +7,8 @@ import ProtectedRoute, { ROLE_HOME } from './components/ProtectedRoute';
 
 import Login from './pages/Login';
 import Notifications from './pages/Notifications';
+import Profile from './pages/Profile';
+import ResetPassword from './pages/ResetPassword';
 
 import StudentDashboard from './pages/student/Dashboard';
 import StudentRequestForm from './pages/student/RequestForm';
@@ -40,6 +42,17 @@ export default function App() {
         <Routes>
           <Route path="/" element={<RootRedirect />} />
           <Route path="/login" element={<Login />} />
+          <Route path="/forgot-password" element={<ResetPassword />} />
+          <Route path="/reset-password" element={<ResetPassword />} />
+
+          <Route
+            path="/profile"
+            element={
+              <ProtectedRoute>
+                <Profile />
+              </ProtectedRoute>
+            }
+          />
 
           <Route
             path="/notifications"

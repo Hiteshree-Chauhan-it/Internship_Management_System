@@ -16,21 +16,32 @@ class InternshipRequest extends Model
     public const STATUS_APPROVED = 'approved';
     public const STATUS_REJECTED = 'rejected';
 
+    public const TYPE_ONLY_INTERNSHIP = 'only_internship';
+    public const TYPE_PLACED = 'placed';
+    public const TYPE_INHOUSE = 'inhouse';
+
     protected $fillable = [
         'student_id',
+        'internship_type',
         'company_id',
+        'faculty_id',
+        'course_name',
         'company_name',
         'company_website',
         'company_linkedin',
         'location',
         'role_title',
+        'project_title',
         'technology_stack',
         'duration',
         'start_date',
         'end_date',
         'stipend',
+        'package_ctc',
         'offer_letter_ref',
+        'offer_letter_name',
         'offer_letter_path',
+        'offer_letter_size',
         'description',
         'status',
         'admin_remarks',
@@ -42,6 +53,7 @@ class InternshipRequest extends Model
         return [
             'start_date' => 'date:Y-m-d',
             'end_date' => 'date:Y-m-d',
+            'offer_letter_size' => 'integer',
             'submitted_at' => 'datetime',
         ];
     }
@@ -56,9 +68,19 @@ class InternshipRequest extends Model
         return $this->belongsTo(Company::class);
     }
 
+    public function faculty(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'faculty_id');
+    }
+
     public function project(): HasOne
     {
         return $this->hasOne(Project::class, 'internship_request_id');
+    }
+
+    public function studentProject(): HasOne
+    {
+        return $this->hasOne(StudentProject::class, 'internship_request_id');
     }
 
     public function reviews(): HasMany
@@ -68,7 +90,15 @@ class InternshipRequest extends Model
 
     public function toFrontendArray(): array
     {
-        $this->loadMissing(['student.studentProfile', 'project']);
+        $this->loadMissing(['student.studentProfile', 'project', 'studentProject.project', 'faculty', 'company']);
+
+        $type = $this->internship_type ?? self::TYPE_ONLY_INTERNSHIP;
+        $displayCompany = $this->company?->name
+            ?: $this->company_name
+            ?: ($type === self::TYPE_INHOUSE ? 'In-House (College)' : '');
+
+        $resolvedProjectCode = $this->project?->project_code
+            ?? $this->studentProject?->project?->project_code;
 
         return [
             'id' => $this->id,
@@ -76,24 +106,33 @@ class InternshipRequest extends Model
             'studentName' => $this->student?->name ?? '',
             'rollNo' => $this->student?->studentProfile?->roll_no ?? '',
             'department' => $this->student?->department ?? '',
+            'internshipType' => $type,
             'companyId' => $this->company_id,
-            'companyName' => $this->company_name,
+            'standardizedCompanyName' => $this->company?->name,
+            'facultyId' => $this->faculty_id,
+            'facultyName' => $this->faculty?->name ?? '',
+            'courseName' => $this->course_name ?? '',
+            'companyName' => $displayCompany,
             'companyWebsite' => $this->company_website ?? '',
             'companyLinkedin' => $this->company_linkedin ?? '',
-            'location' => $this->location,
+            'location' => $this->location ?? ($type === self::TYPE_INHOUSE ? 'College Campus' : ''),
             'roleTitle' => $this->role_title,
+            'projectTitle' => $this->project_title ?? '',
             'technologyStack' => $this->technology_stack ?? '',
             'duration' => $this->duration,
             'startDate' => $this->start_date?->format('Y-m-d') ?? '',
             'endDate' => $this->end_date?->format('Y-m-d') ?? '',
             'stipend' => $this->stipend ?? '',
-            'offerLetterRef' => $this->offer_letter_ref,
-            'offerLetterPath' => $this->offer_letter_path,
+            'packageCtc' => $this->package_ctc ?? '',
+            'offerLetterRef' => $this->offer_letter_name ?: ($this->offer_letter_ref ?? ''),
+            'offerLetterName' => $this->offer_letter_name ?? '',
+            'offerLetterSize' => $this->offer_letter_size,
+            'hasOfferLetter' => !empty($this->offer_letter_path),
             'description' => $this->description,
             'status' => $this->status,
             'adminRemarks' => $this->admin_remarks ?? '',
             'submittedAt' => ($this->submitted_at ?? $this->created_at)?->format('Y-m-d') ?? '',
-            'projectId' => $this->project?->project_code,
+            'projectId' => $resolvedProjectCode,
         ];
     }
 }

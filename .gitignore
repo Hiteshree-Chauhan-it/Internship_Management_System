@@ -4,6 +4,7 @@
 /public/storage
 /storage/*.key
 /storage/app/reports/*
+/storage/app/offer_letters/*
 /storage/app/private/*
 /storage/app/google/credentials.json
 /storage/logs/*.log

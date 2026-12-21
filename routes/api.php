@@ -14,23 +14,28 @@ use Illuminate\Support\Facades\Route;
 
 // Public Authentication Routes
 Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:login');
+Route::post('/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:login');
+Route::post('/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:login');
 
 // Protected API Routes
 Route::middleware('auth:sanctum')->group(function () {
     Route::post('/logout', [AuthController::class, 'logout']);
     Route::get('/user', [AuthController::class, 'user']);
+    Route::post('/profile/change-password', [AuthController::class, 'changePassword']);
 
     // Notifications (all authenticated users, scoped to user_id)
     Route::get('/notifications', [NotificationController::class, 'index']);
     Route::put('/notifications/read-all', [NotificationController::class, 'markAllRead']);
     Route::put('/notifications/{notification}/read', [NotificationController::class, 'markRead']);
 
-    // Protected submission download/preview (authorized via SubmissionPolicy)
+    // Protected submission & offer letter download/preview
     Route::get('/submissions/{submission}/download', [StudentReportController::class, 'download']);
+    Route::get('/requests/{internshipRequest}/offer-letter', [StudentRequestController::class, 'offerLetter']);
 
     // Student Routes
     Route::middleware('role:student')->prefix('student')->group(function () {
         Route::get('/dashboard', [StudentRequestController::class, 'dashboard']);
+        Route::get('/companies', [StudentRequestController::class, 'companies']);
         Route::get('/requests', [StudentRequestController::class, 'index']);
         Route::post('/requests', [StudentRequestController::class, 'store']);
         Route::get('/requests/{internshipRequest}', [StudentRequestController::class, 'show']);
@@ -47,6 +52,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/requests/{internshipRequest}', [AdminRequestController::class, 'show']);
         Route::put('/requests/{internshipRequest}/approve', [AdminRequestController::class, 'approve']);
         Route::put('/requests/{internshipRequest}/reject', [AdminRequestController::class, 'reject']);
+        Route::put('/requests/{internshipRequest}/standardize-company', [AdminRequestController::class, 'standardizeCompany']);
 
         Route::get('/projects', [AdminProjectController::class, 'index']);
         Route::post('/projects/{internshipRequest}/allocate-guide', [AdminProjectController::class, 'allocateGuide']);
@@ -59,6 +65,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/companies', [AdminRecordController::class, 'companies']);
         Route::post('/companies', [AdminRecordController::class, 'storeCompany']);
         Route::put('/companies/{company}', [AdminRecordController::class, 'updateCompany']);
+        Route::put('/companies/{company}/merge', [AdminRecordController::class, 'mergeCompany']);
         Route::delete('/companies/{company}', [AdminRecordController::class, 'destroyCompany']);
 
         Route::get('/tasks', [AdminTaskController::class, 'index']);

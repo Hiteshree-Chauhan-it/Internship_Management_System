@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Project extends Model
@@ -19,6 +20,7 @@ class Project extends Model
         'internship_request_id',
         'title',
         'description',
+        'technology_stack',
         'student_id',
         'company_id',
         'guide_id',
@@ -63,6 +65,11 @@ class Project extends Model
     public function studentProjects(): HasMany
     {
         return $this->hasMany(StudentProject::class)->orderBy('id');
+    }
+
+    public function technologies(): BelongsToMany
+    {
+        return $this->belongsToMany(Technology::class, 'project_technology')->withTimestamps();
     }
 
     public function weeklyTasks(): HasMany
@@ -128,6 +135,7 @@ class Project extends Model
             'internshipRequest',
             'submissions',
             'studentProjects.student.studentProfile',
+            'technologies',
         ]);
 
         $completedWeeks = $this->completedWeeksCount();
@@ -155,6 +163,11 @@ class Project extends Model
             ];
         }
 
+        $technologies = $this->technologies->pluck('name')->values()->all();
+        if (empty($technologies) && ! empty($this->technology_stack)) {
+            $technologies = array_values(array_filter(array_map('trim', explode(',', $this->technology_stack))));
+        }
+
         return [
             'id' => $this->project_code,
             'numericId' => $this->id,
@@ -162,6 +175,8 @@ class Project extends Model
             'internshipRequestId' => $this->internship_request_id,
             'title' => $this->title,
             'description' => $this->description ?? $this->internshipRequest?->description ?? '',
+            'technologies' => $technologies,
+            'technologyStack' => implode(', ', $technologies),
             'companyName' => $this->company?->name ?? $this->internshipRequest?->company_name ?? '',
             'companyWebsite' => $this->company?->website ?? $this->internshipRequest?->company_website ?? '',
             'companyLinkedin' => $this->company?->linkedin ?? $this->internshipRequest?->company_linkedin ?? '',

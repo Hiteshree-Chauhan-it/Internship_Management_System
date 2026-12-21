@@ -59,6 +59,16 @@ class User extends Authenticatable
         return $this->hasMany(Project::class, 'student_id');
     }
 
+    public function studentAssignments(): HasMany
+    {
+        return $this->hasMany(StudentProject::class, 'student_id');
+    }
+
+    public function assessmentAttendances(): HasMany
+    {
+        return $this->hasMany(AssessmentAttendance::class, 'student_id');
+    }
+
     public function guidedProjects(): HasMany
     {
         return $this->hasMany(Project::class, 'guide_id');
@@ -100,6 +110,8 @@ class User extends Authenticatable
         if ($this->studentProfile) {
             $data['rollNo'] = $this->studentProfile->roll_no;
             $data['semester'] = $this->studentProfile->semester;
+            $data['batch'] = $this->studentProfile->batch ?? '2026';
+            $data['division'] = $this->studentProfile->division ?? 'A';
             $data['cgpa'] = $this->studentProfile->cgpa !== null
                 ? number_format((float) $this->studentProfile->cgpa, 2, '.', '')
                 : null;

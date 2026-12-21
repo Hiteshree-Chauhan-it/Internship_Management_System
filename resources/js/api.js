@@ -352,4 +352,79 @@ export const api = {
   async getHodOverview() {
     return request('/hod/dashboard');
   },
+
+  async getHodFilterOptions() {
+    return request('/hod/filter-options');
+  },
+
+  async getHodStudents(filters = {}) {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([key, val]) => {
+      if (Array.isArray(val)) {
+        if (val.length > 0) params.set(key, val.join(','));
+      } else if (val !== undefined && val !== null && val !== '' && val !== 'all' && val !== false) {
+        params.set(key, String(val));
+      }
+    });
+    const qs = params.toString();
+    return request(`/hod/students${qs ? `?${qs}` : ''}`);
+  },
+
+  async getHodStudentDetail(studentId) {
+    return request(`/hod/students/${studentId}`);
+  },
+
+  async exportHodFiltered(filters = {}, format = 'csv') {
+    const params = new URLSearchParams({ format });
+    Object.entries(filters).forEach(([key, val]) => {
+      if (Array.isArray(val)) {
+        if (val.length > 0) params.set(key, val.join(','));
+      } else if (val !== undefined && val !== null && val !== '' && val !== 'all' && val !== false) {
+        params.set(key, String(val));
+      }
+    });
+
+    const token = getAuthToken();
+    const res = await fetch(`${API_BASE}/hod/students-export?${params.toString()}`, {
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    if (!res.ok) {
+      throw new Error('Could not export filtered records.');
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = format === 'xlsx' ? 'internship_analytics_report.xlsx' : 'internship_analytics_report.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+
+  async exportHodAllocationsCsv(filters = {}) {
+    const params = new URLSearchParams();
+    if (filters.department && filters.department !== 'all') {
+      params.set('department', filters.department);
+    }
+    if (filters.search) {
+      params.set('search', filters.search);
+    }
+    const token = getAuthToken();
+    const res = await fetch(`${API_BASE}/hod/allocations/export?${params.toString()}`, {
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    if (!res.ok) {
+      throw new Error('Could not export allocations.');
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'allocation_report.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
 };

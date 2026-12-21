@@ -14,6 +14,8 @@ class StudentProfile extends Model
         'user_id',
         'roll_no',
         'semester',
+        'batch',
+        'division',
         'cgpa',
     ];
 

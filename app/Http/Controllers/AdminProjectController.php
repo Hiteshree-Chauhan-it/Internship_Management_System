@@ -8,6 +8,7 @@ use App\Models\Notification;
 use App\Models\Project;
 use App\Models\ProjectGuide;
 use App\Models\StudentProject;
+use App\Models\Technology;
 use App\Models\User;
 use App\Services\WeeklyAssignmentGenerator;
 use Illuminate\Http\JsonResponse;
@@ -148,6 +149,10 @@ class AdminProjectController extends Controller
                     'assigned_by' => $admin->id,
                     'assigned_at' => now(),
                 ]);
+
+                if (! empty($lockedRequest->technology_stack)) {
+                    Technology::syncForProject($project, $lockedRequest->technology_stack);
+                }
             }
 
             $generatedCount = $generator->generateForStudentProject($studentProject);

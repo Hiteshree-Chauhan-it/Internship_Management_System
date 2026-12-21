@@ -81,9 +81,13 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     // HOD / Super Admin (Read-Only) Routes
-    Route::middleware('role:hod')->prefix('hod')->group(function () {
+    Route::middleware('role:hod,admin')->prefix('hod')->group(function () {
         Route::get('/dashboard', [SuperAdminController::class, 'dashboard']);
         Route::get('/allocations', [SuperAdminController::class, 'allocations']);
         Route::get('/allocations/export', [SuperAdminController::class, 'export']);
+        Route::get('/filter-options', [SuperAdminController::class, 'filterOptions']);
+        Route::get('/students', [SuperAdminController::class, 'students']);
+        Route::get('/students/{student}', [SuperAdminController::class, 'studentDetail']);
+        Route::get('/students-export', [SuperAdminController::class, 'exportFiltered']);
     });
 });

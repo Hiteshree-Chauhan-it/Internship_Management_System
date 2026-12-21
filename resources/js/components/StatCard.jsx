@@ -1,6 +1,6 @@
 import React from 'react';
 
-export default function StatCard({ title, value, subtitle, icon: Icon, accent = 'indigo' }) {
+export default function StatCard({ title, value, subtitle, icon: Icon, accent = 'indigo', onClick, active = false }) {
   const accentStyles = {
     indigo: 'bg-indigo-50 text-indigo-600',
     blue: 'bg-blue-50 text-blue-600',
@@ -10,8 +10,16 @@ export default function StatCard({ title, value, subtitle, icon: Icon, accent = 
     slate: 'bg-slate-100 text-slate-600',
   };
 
+  const clickableClass = onClick
+    ? 'cursor-pointer hover:border-indigo-300 hover:shadow-sm transition-all'
+    : '';
+  const activeClass = active ? 'ring-2 ring-indigo-500 border-indigo-400' : 'border-slate-200';
+
   return (
-    <div className="bg-white rounded-lg border border-slate-200 p-5 shadow-xs">
+    <div
+      onClick={onClick}
+      className={`bg-white rounded-lg border p-5 shadow-xs ${activeClass} ${clickableClass}`}
+    >
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-sm font-medium text-slate-500">{title}</p>

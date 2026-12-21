@@ -18,16 +18,19 @@ class Project extends Model
         'project_code',
         'internship_request_id',
         'title',
+        'description',
         'student_id',
         'company_id',
         'guide_id',
         'status',
+        'is_shared',
         'allocated_at',
     ];
 
     protected function casts(): array
     {
         return [
+            'is_shared' => 'boolean',
             'allocated_at' => 'datetime',
         ];
     }
@@ -55,6 +58,11 @@ class Project extends Model
     public function guideHistory(): HasMany
     {
         return $this->hasMany(ProjectGuide::class)->orderByDesc('assigned_at');
+    }
+
+    public function studentProjects(): HasMany
+    {
+        return $this->hasMany(StudentProject::class)->orderBy('id');
     }
 
     public function weeklyTasks(): HasMany
@@ -113,10 +121,39 @@ class Project extends Model
 
     public function toFrontendArray(): array
     {
-        $this->loadMissing(['student.studentProfile', 'guide', 'company', 'internshipRequest', 'submissions']);
+        $this->loadMissing([
+            'student.studentProfile',
+            'guide',
+            'company',
+            'internshipRequest',
+            'submissions',
+            'studentProjects.student.studentProfile',
+        ]);
 
         $completedWeeks = $this->completedWeeksCount();
         $minRequiredWeeks = (int) config('internship.min_weekly_reports', 5);
+
+        $teamMembers = $this->studentProjects->map(function (StudentProject $sp) {
+            return [
+                'studentProjectId' => $sp->id,
+                'studentId' => $sp->student_id,
+                'studentName' => $sp->student?->name ?? '',
+                'rollNo' => $sp->student?->studentProfile?->roll_no ?? '',
+                'department' => $sp->student?->department ?? '',
+                'status' => $sp->status,
+            ];
+        })->values()->all();
+
+        if (empty($teamMembers) && $this->student) {
+            $teamMembers[] = [
+                'studentProjectId' => null,
+                'studentId' => $this->student_id,
+                'studentName' => $this->student->name,
+                'rollNo' => $this->student->studentProfile?->roll_no ?? '',
+                'department' => $this->student->department ?? '',
+                'status' => $this->status,
+            ];
+        }
 
         return [
             'id' => $this->project_code,
@@ -124,7 +161,12 @@ class Project extends Model
             'projectCode' => $this->project_code,
             'internshipRequestId' => $this->internship_request_id,
             'title' => $this->title,
+            'description' => $this->description ?? $this->internshipRequest?->description ?? '',
             'companyName' => $this->company?->name ?? $this->internshipRequest?->company_name ?? '',
+            'companyWebsite' => $this->company?->website ?? $this->internshipRequest?->company_website ?? '',
+            'companyLinkedin' => $this->company?->linkedin ?? $this->internshipRequest?->company_linkedin ?? '',
+            'startDate' => $this->internshipRequest?->start_date?->format('Y-m-d') ?? '',
+            'endDate' => $this->internshipRequest?->end_date?->format('Y-m-d') ?? '',
             'studentId' => $this->student_id,
             'studentName' => $this->student?->name ?? '',
             'rollNo' => $this->student?->studentProfile?->roll_no ?? '',
@@ -132,6 +174,8 @@ class Project extends Model
             'guideId' => $this->guide_id,
             'guideName' => $this->guide?->name ?? '',
             'status' => $this->status,
+            'isShared' => (bool) ($this->is_shared || count($teamMembers) > 1),
+            'teamMembers' => $teamMembers,
             'workMode' => $this->computeWorkMode(),
             'weeklyModes' => $this->getWeeklyModes(),
             'completedWeeksCount' => $completedWeeks,

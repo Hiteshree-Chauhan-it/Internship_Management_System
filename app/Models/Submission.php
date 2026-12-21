@@ -21,6 +21,7 @@ class Submission extends Model
 
     protected $fillable = [
         'project_id',
+        'student_project_id',
         'student_id',
         'weekly_task_id',
         'week_number',
@@ -59,6 +60,11 @@ class Submission extends Model
         return $this->belongsTo(Project::class);
     }
 
+    public function studentProject(): BelongsTo
+    {
+        return $this->belongsTo(StudentProject::class);
+    }
+
     public function student(): BelongsTo
     {
         return $this->belongsTo(User::class, 'student_id');
@@ -91,6 +97,7 @@ class Submission extends Model
         return [
             'id' => $this->id,
             'projectId' => $this->project?->project_code ?? '',
+            'studentProjectId' => $this->student_project_id,
             'studentId' => $this->student_id,
             'studentName' => $this->student?->name ?? '',
             'taskId' => $this->weekly_task_id,
@@ -112,6 +119,8 @@ class Submission extends Model
             'revisionRequestedBy' => $this->revisionRequester?->name ?? '',
             'parentSubmissionId' => $this->parent_submission_id,
             'marks' => $this->evaluation ? (int) $this->evaluation->marks : null,
+            'totalMarks' => $this->evaluation ? (int) ($this->evaluation->total_marks ?? 100) : 100,
+            'assessmentType' => $this->evaluation?->assessment_type ?? null,
             'guideFeedback' => $this->evaluation?->feedback ?? '',
         ];
     }

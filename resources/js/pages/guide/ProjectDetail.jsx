@@ -10,27 +10,42 @@ import {
   Calendar,
   FileText,
   RotateCcw,
+  Users,
+  Sparkles,
+  Building2,
 } from 'lucide-react';
 import Layout from '../../components/Layout';
 import DataTable from '../../components/DataTable';
 import StatusBadge from '../../components/StatusBadge';
 import Modal from '../../components/Modal';
-import { Button, Input, Textarea } from '../../components/FormFields';
+import { Button, Input, Select, Textarea } from '../../components/FormFields';
 import { api } from '../../api';
+
+const ASSESSMENT_OPTIONS = [
+  { value: 'online', label: 'Online (Remote Assessment)' },
+  { value: 'offline', label: 'Offline (Physical Assessment)' },
+  { value: 'absent', label: 'Absent' },
+];
 
 export default function GuideProjectDetail() {
   const { id } = useParams();
   const [project, setProject] = useState(null);
   const [student, setStudent] = useState(null);
+  const [studentProjects, setStudentProjects] = useState([]);
+  const [selectedStudentId, setSelectedStudentId] = useState('all');
   const [request, setRequest] = useState(null);
   const [submissions, setSubmissions] = useState([]);
   const [tasks, setTasks] = useState([]);
+  const [attendances, setAttendances] = useState([]);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
 
   // Evaluation modal state
   const [evalTarget, setEvalTarget] = useState(null);
   const [marks, setMarks] = useState('');
+  const [totalMarks, setTotalMarks] = useState('100');
+  const [assessmentType, setAssessmentType] = useState('online');
+  const [assessmentDate, setAssessmentDate] = useState(new Date().toISOString().slice(0, 10));
   const [feedback, setFeedback] = useState('');
 
   // Request Revision modal state
@@ -58,9 +73,15 @@ export default function GuideProjectDetail() {
       const res = await api.getGuideProjectDetail(id);
       setProject(res.project);
       setStudent(res.student);
+      const spList = res.studentProjects || [];
+      setStudentProjects(spList);
+      if (spList.length > 0 && selectedStudentId === 'all') {
+        setSelectedStudentId(String(spList[0].studentId));
+      }
       setRequest(res.request);
       setSubmissions(res.submissions || []);
       setTasks(res.tasks || []);
+      setAttendances(res.attendances || []);
     } catch (err) {
       setErrorMsg(err.message || 'Could not load project details.');
     } finally {
@@ -72,9 +93,31 @@ export default function GuideProjectDetail() {
     loadData();
   }, [id]);
 
+  const activeStudentProject =
+    studentProjects.find((sp) => String(sp.studentId) === String(selectedStudentId)) || null;
+
+  const filteredSubmissions =
+    selectedStudentId === 'all'
+      ? submissions
+      : submissions.filter((s) => String(s.studentId) === String(selectedStudentId));
+
+  const filteredTasks = tasks.filter((t) => {
+    if (selectedStudentId === 'all') return true;
+    if (!t.studentId && !t.studentProjectId) return true;
+    return String(t.studentId) === String(selectedStudentId);
+  });
+
+  const filteredAttendances =
+    selectedStudentId === 'all'
+      ? attendances
+      : attendances.filter((a) => String(a.studentId) === String(selectedStudentId));
+
   const openEvaluation = (sub) => {
     setEvalTarget(sub);
-    setMarks(sub.marks !== null ? String(sub.marks) : '');
+    setMarks(sub.marks !== null && sub.marks !== undefined ? String(sub.marks) : '');
+    setTotalMarks(String(sub.totalMarks || 100));
+    setAssessmentType(sub.assessmentType || 'online');
+    setAssessmentDate(new Date().toISOString().slice(0, 10));
     setFeedback(sub.guideFeedback || '');
   };
 
@@ -83,9 +126,17 @@ export default function GuideProjectDetail() {
     if (!evalTarget) return;
     setErrorMsg('');
     try {
-      await api.evaluateSubmission(evalTarget.id, marks, feedback);
+      await api.evaluateSubmission(evalTarget.id, {
+        marks: Number(marks),
+        totalMarks: Number(totalMarks),
+        assessmentType,
+        assessmentDate,
+        feedback,
+      });
       setEvalTarget(null);
-      setTaskMsg(`Week ${evalTarget.weekNumber} (Rev ${evalTarget.revisionNumber || 1}) evaluated.`);
+      setTaskMsg(
+        `Evaluated ${evalTarget.studentName} — Week ${evalTarget.weekNumber} (${marks}/${totalMarks}, ${assessmentType.toUpperCase()}).`
+      );
       await loadData();
     } catch (err) {
       setErrorMsg(err.message || 'Failed to save evaluation.');
@@ -104,7 +155,9 @@ export default function GuideProjectDetail() {
     try {
       await api.requestRevision(revisionTarget.id, revisionReason);
       setRevisionTarget(null);
-      setTaskMsg(`Revision requested for Week ${revisionTarget.weekNumber}. Student has been notified.`);
+      setTaskMsg(
+        `Revision requested for ${revisionTarget.studentName} (Week ${revisionTarget.weekNumber}).`
+      );
       await loadData();
     } catch (err) {
       setErrorMsg(err.message || 'Failed to request revision.');
@@ -120,12 +173,24 @@ export default function GuideProjectDetail() {
         ...taskForm,
         projectId: project.id,
       });
-      setTaskMsg(`Week ${taskForm.weekNumber} task assigned to ${project.studentName}.`);
+      setTaskMsg(`Week ${taskForm.weekNumber} task assigned.`);
       setTaskForm({ weekNumber: '', title: '', description: '', dueDate: '' });
       setTaskModalOpen(false);
       await loadData();
     } catch (err) {
       setErrorMsg(err.message || 'Failed to assign task.');
+    }
+  };
+
+  const handleGenerateAssignments = async () => {
+    if (!project) return;
+    setErrorMsg('');
+    try {
+      const res = await api.generateProjectAssignments(project.id, 'guide');
+      setTaskMsg(res.message || 'Weekly assignments generated.');
+      await loadData();
+    } catch (err) {
+      setErrorMsg(err.message || 'Failed to generate assignments.');
     }
   };
 
@@ -143,9 +208,7 @@ export default function GuideProjectDetail() {
   };
 
   const closePreview = () => {
-    if (previewUrl) {
-      URL.revokeObjectURL(previewUrl);
-    }
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
     setPreviewUrl('');
     setPreviewTarget(null);
   };
@@ -165,22 +228,31 @@ export default function GuideProjectDetail() {
 
   const columns = [
     {
-      key: 'weekNumber',
-      label: 'Week & Rev',
+      key: 'studentName',
+      label: 'Student',
       render: (row) => (
-        <div className="space-y-1">
-          <span className="font-semibold text-slate-900 block">Week {row.weekNumber}</span>
-          <span className="inline-block text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-            Rev {row.revisionNumber || 1}
-          </span>
+        <div>
+          <p className="font-medium text-slate-900">{row.studentName}</p>
+          <p className="text-xs text-slate-500">
+            Week {row.weekNumber} • Rev {row.revisionNumber || 1}
+          </p>
         </div>
       ),
     },
-    { key: 'taskTitle', label: 'Task' },
+    { key: 'taskTitle', label: 'Assignment' },
     {
       key: 'workMode',
-      label: 'Work Mode',
-      render: (row) => <StatusBadge status={row.workMode || 'online'} />,
+      label: 'Work / Assessment',
+      render: (row) => (
+        <div className="flex flex-col gap-1">
+          <StatusBadge status={row.workMode || 'online'} />
+          {row.assessmentType && (
+            <span className="text-[11px] text-slate-500">
+              Assessed: <strong className="uppercase">{row.assessmentType}</strong>
+            </span>
+          )}
+        </div>
+      ),
     },
     {
       key: 'summary',
@@ -225,8 +297,10 @@ export default function GuideProjectDetail() {
       key: 'marks',
       label: 'Marks',
       render: (row) =>
-        row.marks !== null ? (
-          <span className="font-semibold text-emerald-700">{row.marks} / 100</span>
+        row.marks !== null && row.marks !== undefined ? (
+          <span className="font-semibold text-emerald-700">
+            {row.marks} / {row.totalMarks || 100}
+          </span>
         ) : (
           <span className="text-slate-400">Not graded</span>
         ),
@@ -242,7 +316,7 @@ export default function GuideProjectDetail() {
           </Button>
           <Button size="sm" variant="danger" onClick={() => openRevision(row)}>
             <RotateCcw className="w-3.5 h-3.5" />
-            <span>Request Revision</span>
+            <span>Revision</span>
           </Button>
         </div>
       ),
@@ -279,10 +353,16 @@ export default function GuideProjectDetail() {
             <span>Back to Assigned Projects</span>
           </Link>
 
-          <Button size="sm" onClick={() => setTaskModalOpen(true)}>
-            <Plus className="w-4 h-4" />
-            <span>Assign Weekly Task</span>
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={handleGenerateAssignments}>
+              <Sparkles className="w-4 h-4" />
+              <span>Generate Weekly Assignments</span>
+            </Button>
+            <Button size="sm" onClick={() => setTaskModalOpen(true)}>
+              <Plus className="w-4 h-4" />
+              <span>Assign Custom Task</span>
+            </Button>
+          </div>
         </div>
 
         {errorMsg && (
@@ -297,105 +377,181 @@ export default function GuideProjectDetail() {
           </div>
         )}
 
-        {/* Project & Student Summary */}
-        <div className="bg-white rounded-lg border border-slate-200 p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 text-sm">
-          <div>
-            <p className="text-xs text-slate-500">Project ID & Title</p>
-            <p className="font-semibold text-slate-900 mt-0.5">
-              {project.id} — {project.title}
-            </p>
-          </div>
-          <div>
-            <p className="text-xs text-slate-500">Company</p>
-            <p className="font-medium text-slate-900 mt-0.5">{project.companyName}</p>
-            {(request?.companyWebsite || request?.companyLinkedin) && (
-              <div className="flex items-center gap-2 mt-1 text-xs">
-                {request.companyWebsite && (
-                  <a
-                    href={request.companyWebsite}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-0.5 text-indigo-600 hover:underline"
-                  >
-                    Website <ExternalLink className="w-3 h-3" />
-                  </a>
-                )}
-                {request.companyLinkedin && (
-                  <a
-                    href={request.companyLinkedin}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-0.5 text-indigo-600 hover:underline"
-                  >
-                    LinkedIn <ExternalLink className="w-3 h-3" />
-                  </a>
+        {/* Enhanced Assigned Project Card */}
+        <div className="bg-white rounded-lg border border-slate-200 p-6 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
+            <div>
+              <div className="flex flex-wrap items-center gap-2 mb-1">
+                <span className="font-mono text-xs font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded">
+                  {project.id}
+                </span>
+                <StatusBadge status={project.status} />
+                {project.workMode && <StatusBadge status={project.workMode} />}
+                {project.isShared && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+                    <Users className="w-3.5 h-3.5" />
+                    Shared ({studentProjects.length} Students)
+                  </span>
                 )}
               </div>
-            )}
-          </div>
-          <div>
-            <p className="text-xs text-slate-500">Allocated Student</p>
-            <p className="font-medium text-slate-900 mt-0.5">
-              {student?.name || project.studentName} ({project.rollNo})
-            </p>
-            <p className="text-xs text-slate-500 mt-0.5">{student?.email || '—'}</p>
-          </div>
-          <div>
-            <p className="text-xs text-slate-500">Overall Work Mode</p>
-            <div className="mt-1">
-              {project.workMode ? (
-                <StatusBadge status={project.workMode} />
-              ) : (
-                <span className="text-slate-400">Not set</span>
+              <h2 className="text-xl font-semibold text-slate-900">{project.title}</h2>
+              {project.description && (
+                <p className="text-sm text-slate-600 mt-1">{project.description}</p>
+              )}
+            </div>
+
+            <div className="text-sm text-right">
+              <p className="text-xs text-slate-500">Company</p>
+              <p className="font-medium text-slate-900 inline-flex items-center gap-1">
+                <Building2 className="w-4 h-4 text-slate-400" />
+                {project.companyName}
+              </p>
+              {(project.companyWebsite || request?.companyWebsite || project.companyLinkedin || request?.companyLinkedin) && (
+                <div className="flex items-center justify-end gap-2 mt-1 text-xs">
+                  {(project.companyWebsite || request?.companyWebsite) && (
+                    <a
+                      href={project.companyWebsite || request?.companyWebsite}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-0.5 text-indigo-600 hover:underline"
+                    >
+                      Website <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                  {(project.companyLinkedin || request?.companyLinkedin) && (
+                    <a
+                      href={project.companyLinkedin || request?.companyLinkedin}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-0.5 text-indigo-600 hover:underline"
+                    >
+                      LinkedIn <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
               )}
             </div>
           </div>
-          <div>
-            <p className="text-xs text-slate-500">Weekly Report Progress</p>
-            <p className="font-semibold text-slate-900 mt-0.5">
-              {project.completedWeeksCount ?? 0} / {project.minRequiredWeeks ?? 5} weeks
-            </p>
-            <p className="text-xs text-slate-500 mt-0.5">
-              {project.isEligibleForCompletion ? 'Clearance eligible' : 'Minimum 5 required'}
-            </p>
-          </div>
+
+          {/* Individual Student Switcher (for Shared Projects) */}
+          {studentProjects.length > 0 && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  Select Student Record (Independent Evaluation & Attendance)
+                </p>
+                <Link
+                  to="/guide/attendance"
+                  className="text-xs font-medium text-indigo-600 hover:underline"
+                >
+                  Open Attendance Manager →
+                </Link>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {studentProjects.map((sp) => (
+                  <button
+                    key={sp.id}
+                    type="button"
+                    onClick={() => setSelectedStudentId(String(sp.studentId))}
+                    className={`px-3 py-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                      String(selectedStudentId) === String(sp.studentId)
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    {sp.studentName} ({sp.rollNo}) • {sp.completedWeeksCount}/5 wks
+                  </button>
+                ))}
+                {studentProjects.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedStudentId('all')}
+                    className={`px-3 py-2 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                      selectedStudentId === 'all'
+                        ? 'bg-indigo-600 text-white border-indigo-600'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    All Students ({studentProjects.length})
+                  </button>
+                )}
+              </div>
+
+              {activeStudentProject && (
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 p-3.5 rounded-lg bg-slate-50 border border-slate-200 text-xs">
+                  <div>
+                    <span className="text-slate-500 block">Selected Student</span>
+                    <strong className="text-slate-900">
+                      {activeStudentProject.studentName} ({activeStudentProject.rollNo})
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">Internship Dates</span>
+                    <strong className="text-slate-800">
+                      {activeStudentProject.startDate || project.startDate || '—'} to{' '}
+                      {activeStudentProject.endDate || project.endDate || '—'}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">Weekly Progress</span>
+                    <strong className="text-slate-900">
+                      {activeStudentProject.completedWeeksCount} / {activeStudentProject.minRequiredWeeks} weeks
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500 block">Recorded Attendances</span>
+                    <strong className="text-slate-900">{filteredAttendances.length} session(s)</strong>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
-        {/* Assigned Weekly Tasks Overview */}
+        {/* Assigned Weekly Assignments Overview */}
         <div className="bg-white rounded-lg border border-slate-200 p-5">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-base font-semibold text-slate-900">
-              Assigned Weekly Tasks ({tasks.length})
+              Weekly Assignments ({filteredTasks.length})
             </h2>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {tasks.map((t) => (
-              <div
-                key={t.id}
-                className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70"
-              >
-                <div className="flex items-center justify-between text-xs mb-1.5">
-                  <span className="font-semibold text-indigo-700">Week {t.weekNumber}</span>
-                  <span className="inline-flex items-center gap-1 text-slate-500">
-                    <Calendar className="w-3 h-3" /> {t.dueDate}
-                  </span>
+          {filteredTasks.length === 0 ? (
+            <p className="text-sm text-slate-500">
+              No weekly assignments generated yet. Click "Generate Weekly Assignments" above.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {filteredTasks.map((t) => (
+                <div
+                  key={t.id}
+                  className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70"
+                >
+                  <div className="flex items-center justify-between text-xs mb-1.5">
+                    <span className="font-semibold text-indigo-700">
+                      Week {t.weekNumber}
+                      {t.isAutoGenerated ? ' • Auto' : ''}
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-slate-500">
+                      <Calendar className="w-3 h-3" /> Due: {t.dueDate}
+                    </span>
+                  </div>
+                  <p className="text-sm font-medium text-slate-900">{t.title}</p>
+                  <p className="text-xs text-slate-600 mt-1 line-clamp-2">{t.description}</p>
                 </div>
-                <p className="text-sm font-medium text-slate-900">{t.title}</p>
-                <p className="text-xs text-slate-600 mt-1 line-clamp-2">{t.description}</p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* Submitted Reports & Evaluation */}
         <div>
           <h2 className="text-base font-semibold text-slate-900 mb-3">
-            Weekly Reports & Revision History ({submissions.length})
+            Weekly Reports & Evaluation ({filteredSubmissions.length})
           </h2>
           <DataTable
             columns={columns}
-            data={submissions}
-            emptyMessage="No weekly reports submitted by this student yet."
+            data={filteredSubmissions}
+            emptyMessage="No weekly reports submitted for this selection yet."
           />
         </div>
       </div>
@@ -497,35 +653,61 @@ export default function GuideProjectDetail() {
         )}
       </Modal>
 
-      {/* Evaluation Modal */}
+      {/* Evaluation Modal (with Independent Assessment Attendance Type & Total Marks) */}
       <Modal
         isOpen={Boolean(evalTarget)}
         onClose={() => setEvalTarget(null)}
-        title={`Evaluate Week ${evalTarget?.weekNumber || ''} (Rev ${evalTarget?.revisionNumber || 1})`}
+        title={`Evaluate ${evalTarget?.studentName || ''} — Week ${evalTarget?.weekNumber || ''} (Rev ${evalTarget?.revisionNumber || 1})`}
       >
         {evalTarget && (
           <form onSubmit={handleEvaluate} className="space-y-4">
             <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs space-y-1">
               <p className="font-semibold text-slate-800">{evalTarget.taskTitle}</p>
               <p className="text-slate-600">{evalTarget.summary}</p>
-              {evalTarget.challenges && (
-                <p className="text-slate-500">Challenges: {evalTarget.challenges}</p>
-              )}
             </div>
-            <Input
-              label="Marks (Out of 100)"
-              type="number"
-              min="0"
-              max="100"
-              value={marks}
-              onChange={(e) => setMarks(e.target.value)}
-              required
-            />
+
+            <div className="grid grid-cols-2 gap-3">
+              <Select
+                label="Assessment Mode / Attendance"
+                value={assessmentType}
+                onChange={(e) => setAssessmentType(e.target.value)}
+                options={ASSESSMENT_OPTIONS}
+              />
+              <Input
+                label="Assessment Date"
+                type="date"
+                value={assessmentDate}
+                onChange={(e) => setAssessmentDate(e.target.value)}
+                required
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <Input
+                label="Marks Obtained"
+                type="number"
+                min="0"
+                max={totalMarks || 100}
+                value={marks}
+                onChange={(e) => setMarks(e.target.value)}
+                required
+              />
+              <Input
+                label="Total Marks"
+                type="number"
+                min="1"
+                max="100"
+                value={totalMarks}
+                onChange={(e) => setTotalMarks(e.target.value)}
+                required
+              />
+            </div>
+
             <Textarea
-              label="Faculty Guide Feedback"
+              label="Faculty Guide Remarks"
               value={feedback}
               onChange={(e) => setFeedback(e.target.value)}
-              placeholder="Provide constructive feedback on the student's weekly progress..."
+              placeholder="Provide individual feedback for this student..."
               required
             />
             <div className="flex justify-end gap-2 pt-2">
@@ -542,7 +724,7 @@ export default function GuideProjectDetail() {
       <Modal
         isOpen={Boolean(revisionTarget)}
         onClose={() => setRevisionTarget(null)}
-        title={`Request Revision — Week ${revisionTarget?.weekNumber || ''} (Rev ${revisionTarget?.revisionNumber || 1})`}
+        title={`Request Revision — ${revisionTarget?.studentName || ''} (Week ${revisionTarget?.weekNumber || ''})`}
       >
         {revisionTarget && (
           <form onSubmit={handleRequestRevision} className="space-y-4">

@@ -22,7 +22,10 @@ class ProjectPolicy
             return $project->guide_id === $user->id;
         }
 
-        return $user->role === User::ROLE_STUDENT && $project->student_id === $user->id;
+        return $user->role === User::ROLE_STUDENT && (
+            $project->student_id === $user->id
+            || $project->studentProjects()->where('student_id', $user->id)->exists()
+        );
     }
 
     public function reassignGuide(User $user, Project $project): bool

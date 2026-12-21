@@ -12,8 +12,12 @@ class Evaluation extends Model
 
     protected $fillable = [
         'submission_id',
+        'student_id',
+        'student_project_id',
         'guide_id',
         'marks',
+        'total_marks',
+        'assessment_type',
         'feedback',
         'evaluated_at',
     ];
@@ -22,6 +26,7 @@ class Evaluation extends Model
     {
         return [
             'marks' => 'integer',
+            'total_marks' => 'integer',
             'evaluated_at' => 'datetime',
         ];
     }
@@ -29,6 +34,16 @@ class Evaluation extends Model
     public function submission(): BelongsTo
     {
         return $this->belongsTo(Submission::class);
+    }
+
+    public function student(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'student_id');
+    }
+
+    public function studentProject(): BelongsTo
+    {
+        return $this->belongsTo(StudentProject::class);
     }
 
     public function guide(): BelongsTo

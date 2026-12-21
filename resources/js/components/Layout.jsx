@@ -15,6 +15,7 @@ import {
     GraduationCap,
     BarChart3,
     FileSpreadsheet,
+    CalendarCheck2,
 } from 'lucide-react';
 import { useAuth } from '../AuthContext';
 import { api } from '../api';
@@ -24,6 +25,7 @@ const NAV_BY_ROLE = {
         { label: 'Dashboard', to: '/student/dashboard', icon: LayoutDashboard },
         { label: 'Internship Request', to: '/student/request', icon: FilePlus2 },
         { label: 'Weekly Reports', to: '/student/reports', icon: ClipboardList },
+        { label: 'Attendance', to: '/student/attendance', icon: CalendarCheck2 },
         { label: 'Notifications', to: '/notifications', icon: Bell },
     ],
     admin: [
@@ -36,6 +38,7 @@ const NAV_BY_ROLE = {
     ],
     guide: [
         { label: 'Assigned Projects', to: '/guide/projects', icon: FolderKanban },
+        { label: 'Attendance', to: '/guide/attendance', icon: CalendarCheck2 },
         { label: 'Notifications', to: '/notifications', icon: Bell },
     ],
     hod: [

@@ -37,6 +37,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/reports', [StudentReportController::class, 'index']);
         Route::post('/reports', [StudentReportController::class, 'store']);
         Route::put('/reports/{submission}/work-mode', [StudentReportController::class, 'updateWorkMode']);
+        Route::get('/attendances', [StudentReportController::class, 'attendances']);
     });
 
     // Admin Routes
@@ -51,6 +52,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/projects/{internshipRequest}/allocate-guide', [AdminProjectController::class, 'allocateGuide']);
         Route::put('/projects/{id}/reassign-guide', [AdminProjectController::class, 'reassignGuide']);
         Route::put('/projects/{id}/complete', [AdminProjectController::class, 'completeProject']);
+        Route::post('/projects/{id}/generate-assignments', [AdminProjectController::class, 'generateAssignments']);
 
         Route::get('/students', [AdminRecordController::class, 'students']);
         Route::get('/guides', [AdminRecordController::class, 'guides']);
@@ -70,9 +72,12 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/projects', [GuideController::class, 'projects']);
         Route::get('/projects/{id}', [GuideController::class, 'projectDetail']);
         Route::post('/projects/{id}/tasks', [GuideController::class, 'createProjectTask']);
+        Route::post('/projects/{id}/generate-assignments', [GuideController::class, 'generateAssignments']);
         Route::get('/submissions', [GuideController::class, 'submissions']);
         Route::post('/submissions/{submission}/evaluate', [GuideController::class, 'evaluate']);
         Route::post('/submissions/{submission}/request-revision', [GuideController::class, 'requestRevision']);
+        Route::get('/attendances', [GuideController::class, 'attendances']);
+        Route::post('/attendances', [GuideController::class, 'recordAttendance']);
     });
 
     // HOD / Super Admin (Read-Only) Routes

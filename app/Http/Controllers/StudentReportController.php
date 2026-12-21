@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
+use App\Models\AssessmentAttendance;
 use App\Models\Notification;
 use App\Models\Project;
+use App\Models\StudentProject;
 use App\Models\Submission;
 use App\Models\WeeklyTask;
 use App\Services\GoogleDriveService;
@@ -41,9 +43,13 @@ class StudentReportController extends Controller
     {
         $user = $request->user();
 
-        $project = Project::where('student_id', $user->id)
+        $studentProject = StudentProject::with('project')
+            ->where('student_id', $user->id)
             ->latest('id')
             ->first();
+
+        $project = $studentProject?->project
+            ?? Project::where('student_id', $user->id)->latest('id')->first();
 
         if (! $project) {
             return response()->json([
@@ -128,6 +134,7 @@ class StudentReportController extends Controller
             );
 
             $previousSubmission = Submission::where('project_id', $project->id)
+                ->where('student_id', $user->id)
                 ->where('week_number', (int) $validated['week_number'])
                 ->orderByDesc('revision_number')
                 ->orderByDesc('id')
@@ -137,6 +144,7 @@ class StudentReportController extends Controller
 
             $created = Submission::create([
                 'project_id' => $project->id,
+                'student_project_id' => $studentProject?->id,
                 'student_id' => $user->id,
                 'weekly_task_id' => $weeklyTask?->id,
                 'week_number' => (int) $validated['week_number'],
@@ -227,5 +235,29 @@ class StudentReportController extends Controller
         }
 
         return $stream;
+    }
+
+    public function attendances(Request $request): JsonResponse
+    {
+        $user = $request->user();
+
+        $attendances = AssessmentAttendance::with(['student.studentProfile', 'project', 'guide'])
+            ->where('student_id', $user->id)
+            ->orderBy('week_number')
+            ->get()
+            ->map->toFrontendArray()
+            ->values();
+
+        $summary = [
+            'total' => $attendances->count(),
+            'online' => $attendances->where('attendanceType', AssessmentAttendance::TYPE_ONLINE)->count(),
+            'offline' => $attendances->where('attendanceType', AssessmentAttendance::TYPE_OFFLINE)->count(),
+            'absent' => $attendances->where('attendanceType', AssessmentAttendance::TYPE_ABSENT)->count(),
+        ];
+
+        return response()->json([
+            'attendances' => $attendances,
+            'summary' => $summary,
+        ]);
     }
 }

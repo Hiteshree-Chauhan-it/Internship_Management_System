@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Models\ActivityLog;
+use App\Models\AssessmentAttendance;
 use App\Models\Company;
 use App\Models\InternshipRequest;
 use App\Models\Notification;
 use App\Models\Project;
+use App\Models\StudentProject;
 use App\Models\User;
 use App\Models\WeeklyTask;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
@@ -30,15 +32,28 @@ class StudentRequestController extends Controller
             ->map->toFrontendArray()
             ->values();
 
-        $project = Project::with(['student.studentProfile', 'guide.guideProfile', 'company', 'internshipRequest'])
+        $studentProject = StudentProject::with([
+            'project.student.studentProfile',
+            'project.guide.guideProfile',
+            'project.company',
+            'project.internshipRequest',
+            'project.studentProjects.student.studentProfile',
+            'internshipRequest',
+        ])
             ->where('student_id', $user->id)
             ->latest('id')
             ->first();
 
+        $project = $studentProject?->project
+            ?? Project::with(['student.studentProfile', 'guide.guideProfile', 'company', 'internshipRequest', 'studentProjects.student.studentProfile'])
+                ->where('student_id', $user->id)
+                ->latest('id')
+                ->first();
+
         $guide = $project?->guide?->toFrontendArray();
 
         $submissions = $user->submissions()
-            ->with(['project', 'student', 'evaluation'])
+            ->with(['project', 'student', 'evaluation', 'revisionRequester'])
             ->orderByDesc('submitted_at')
             ->orderByDesc('id')
             ->get()
@@ -46,11 +61,19 @@ class StudentRequestController extends Controller
             ->values();
 
         $tasks = WeeklyTask::with('project')
-            ->where(function ($query) use ($project) {
-                $query->whereNull('project_id');
-                if ($project) {
-                    $query->orWhere('project_id', $project->id);
+            ->where(function ($query) use ($project, $studentProject) {
+                if ($studentProject) {
+                    $query->where('student_project_id', $studentProject->id);
                 }
+                $query->orWhere(function ($q) use ($project) {
+                    $q->whereNull('student_project_id')
+                        ->where(function ($inner) use ($project) {
+                            $inner->whereNull('project_id');
+                            if ($project) {
+                                $inner->orWhere('project_id', $project->id);
+                            }
+                        });
+                });
             })
             ->orderBy('week_number')
             ->orderBy('id')
@@ -58,12 +81,21 @@ class StudentRequestController extends Controller
             ->map->toFrontendArray()
             ->values();
 
+        $attendances = AssessmentAttendance::with(['student.studentProfile', 'project', 'guide'])
+            ->where('student_id', $user->id)
+            ->orderBy('week_number')
+            ->get()
+            ->map->toFrontendArray()
+            ->values();
+
         return response()->json([
             'requests' => $requests,
             'project' => $project?->toFrontendArray(),
+            'studentProject' => $studentProject?->toFrontendArray(),
             'guide' => $guide,
             'submissions' => $submissions,
             'tasks' => $tasks,
+            'attendances' => $attendances,
         ]);
     }
 

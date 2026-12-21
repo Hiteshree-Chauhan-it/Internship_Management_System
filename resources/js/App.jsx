@@ -11,6 +11,7 @@ import Notifications from './pages/Notifications';
 import StudentDashboard from './pages/student/Dashboard';
 import StudentRequestForm from './pages/student/RequestForm';
 import StudentReports from './pages/student/Reports';
+import StudentAttendance from './pages/student/Attendance';
 
 import AdminDashboard from './pages/admin/Dashboard';
 import AdminRequests from './pages/admin/Requests';
@@ -21,6 +22,7 @@ import AdminTasks from './pages/admin/Tasks';
 
 import GuideProjects from './pages/guide/Projects';
 import GuideProjectDetail from './pages/guide/ProjectDetail';
+import GuideAttendance from './pages/guide/Attendance';
 
 import HodDashboard from './pages/hod/Dashboard';
 import HodAllocations from './pages/hod/Allocations';
@@ -70,6 +72,14 @@ export default function App() {
             element={
               <ProtectedRoute allowedRoles={['student']}>
                 <StudentReports />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/student/attendance"
+            element={
+              <ProtectedRoute allowedRoles={['student']}>
+                <StudentAttendance />
               </ProtectedRoute>
             }
           />
@@ -138,6 +148,14 @@ export default function App() {
             element={
               <ProtectedRoute allowedRoles={['guide']}>
                 <GuideProjectDetail />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/guide/attendance"
+            element={
+              <ProtectedRoute allowedRoles={['guide']}>
+                <GuideAttendance />
               </ProtectedRoute>
             }
           />

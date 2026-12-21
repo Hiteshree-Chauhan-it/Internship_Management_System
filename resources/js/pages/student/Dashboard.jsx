@@ -8,6 +8,9 @@ import {
   ArrowRight,
   Building2,
   Mail,
+  ExternalLink,
+  Users,
+  Calendar,
 } from 'lucide-react';
 import Layout from '../../components/Layout';
 import StatCard from '../../components/StatCard';
@@ -162,24 +165,56 @@ export default function StudentDashboard() {
             )}
           </div>
 
-          {/* Project & Guide Details Card */}
+          {/* Assigned Project & Guide Details Card */}
           <div className="bg-white rounded-lg border border-slate-200 p-5">
-            <h3 className="text-base font-semibold text-slate-900 mb-4">
-              Project & Guide Details
-            </h3>
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-base font-semibold text-slate-900">
+                Assigned Project & Guide
+              </h3>
+              {project?.isShared && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+                  <Users className="w-3.5 h-3.5" />
+                  Shared Project
+                </span>
+              )}
+            </div>
 
             {project && guide ? (
               <div className="space-y-3 text-sm">
-                <div className="flex items-center justify-between py-2 border-b border-slate-100">
-                  <span className="text-slate-500">Project ID</span>
-                  <span className="font-mono font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded">
-                    {project.id}
-                  </span>
+                <div className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold text-slate-900 text-base">{project.title}</span>
+                    <span className="font-mono text-xs font-semibold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded shrink-0">
+                      {project.id}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+                    <span className="inline-flex items-center gap-1">
+                      <Building2 className="w-3.5 h-3.5 text-slate-400" />
+                      {project.companyName}
+                    </span>
+                    {project.companyWebsite && (
+                      <a
+                        href={project.companyWebsite}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-indigo-600 hover:underline"
+                      >
+                        Website <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                    {(project.startDate || project.endDate) && (
+                      <span className="inline-flex items-center gap-1">
+                        <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                        {project.startDate} to {project.endDate}
+                      </span>
+                    )}
+                  </div>
+                  {project.description && (
+                    <p className="text-xs text-slate-600 pt-1">{project.description}</p>
+                  )}
                 </div>
-                <div className="flex items-center justify-between py-2 border-b border-slate-100">
-                  <span className="text-slate-500">Project Title</span>
-                  <span className="font-medium text-slate-900">{project.title}</span>
-                </div>
+
                 <div className="flex items-center justify-between py-2 border-b border-slate-100">
                   <span className="text-slate-500">Overall Work Mode</span>
                   {project.workMode ? (
@@ -204,19 +239,39 @@ export default function StudentDashboard() {
                 </div>
                 <div className="flex items-center justify-between py-2 border-b border-slate-100">
                   <span className="text-slate-500">Faculty Guide</span>
-                  <span className="font-medium text-slate-900">{guide.name}</span>
+                  <span className="font-medium text-slate-900">
+                    {guide.name} ({guide.department})
+                  </span>
                 </div>
                 <div className="flex items-center justify-between py-2 border-b border-slate-100">
-                  <span className="text-slate-500">Department</span>
-                  <span className="text-slate-700">{guide.department}</span>
-                </div>
-                <div className="flex items-center justify-between py-2">
                   <span className="text-slate-500">Guide Email</span>
                   <span className="text-slate-700 flex items-center gap-1.5">
                     <Mail className="w-3.5 h-3.5 text-slate-400" />
                     {guide.email}
                   </span>
                 </div>
+
+                {project.teamMembers?.length > 1 && (
+                  <div className="pt-1">
+                    <p className="text-xs font-medium text-slate-500 mb-1.5">
+                      Project Team Members ({project.teamMembers.length})
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {project.teamMembers.map((m) => (
+                        <span
+                          key={m.studentId}
+                          className={`inline-flex items-center px-2.5 py-1 rounded-md text-xs border ${
+                            m.studentId === user.id
+                              ? 'bg-indigo-50 border-indigo-200 text-indigo-800 font-medium'
+                              : 'bg-slate-50 border-slate-200 text-slate-700'
+                          }`}
+                        >
+                          {m.studentName} ({m.rollNo})
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
             ) : (
               <div className="text-center py-8 text-sm text-slate-500">

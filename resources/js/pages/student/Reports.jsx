@@ -230,6 +230,12 @@ export default function StudentReports() {
                 </p>
 
                 <div className="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center gap-4 text-xs text-slate-500">
+                  {selectedTask.assignedDate && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <Calendar className="w-4 h-4 text-slate-400" />
+                      Assigned: <strong className="text-slate-700">{selectedTask.assignedDate}</strong>
+                    </span>
+                  )}
                   <span className="inline-flex items-center gap-1.5">
                     <Calendar className="w-4 h-4 text-slate-400" />
                     Deadline: <strong className="text-slate-700">{selectedTask.dueDate}</strong>
@@ -316,15 +322,18 @@ export default function StudentReports() {
                         )}
 
                         {sub.status === 'evaluated' && (
-                          <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 space-y-1">
-                            <div className="flex items-center justify-between">
+                          <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 space-y-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="text-xs font-semibold text-emerald-800 inline-flex items-center gap-1">
                                 <Award className="w-4 h-4" />
                                 Faculty Evaluation
                               </span>
-                              <span className="text-sm font-bold text-emerald-800">
-                                {sub.marks} / 100
-                              </span>
+                              <div className="flex items-center gap-2">
+                                {sub.assessmentType && <StatusBadge status={sub.assessmentType} />}
+                                <span className="text-sm font-bold text-emerald-800">
+                                  {sub.marks} / {sub.totalMarks || 100}
+                                </span>
+                              </div>
                             </div>
                             <p className="text-xs text-emerald-700">
                               {sub.guideFeedback || 'Reviewed by faculty guide.'}
@@ -540,7 +549,7 @@ export default function StudentReports() {
                     </span>
                     {latestSub?.marks !== null && latestSub?.marks !== undefined ? (
                       <span className="font-semibold text-emerald-700">
-                        Marks: {latestSub.marks}/100
+                        Marks: {latestSub.marks}/{latestSub.totalMarks || 100}
                       </span>
                     ) : (
                       <span className="inline-flex items-center gap-0.5 font-medium text-indigo-600">

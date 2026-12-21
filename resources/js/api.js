@@ -145,6 +145,10 @@ export const api = {
     });
   },
 
+  async getStudentAttendances() {
+    return request('/student/attendances');
+  },
+
   async fetchSubmissionBlobUrl(submissionId, inline = false) {
     const token = getAuthToken();
     const res = await fetch(
@@ -207,10 +211,14 @@ export const api = {
     return data.request;
   },
 
-  async allocateGuideToRequest(requestId, guideId, projectTitle) {
+  async allocateGuideToRequest(requestId, guideId, projectTitle, sharedProjectId = null) {
+    const body = { guide_id: Number(guideId), title: projectTitle };
+    if (sharedProjectId) {
+      body.shared_project_id = sharedProjectId;
+    }
     const data = await request(`/admin/projects/${requestId}/allocate-guide`, {
       method: 'POST',
-      body: JSON.stringify({ guide_id: Number(guideId), title: projectTitle }),
+      body: JSON.stringify(body),
     });
     return data.project?.id || data.project?.projectCode;
   },
@@ -278,12 +286,58 @@ export const api = {
     return request(`/guide/projects/${projectId}`);
   },
 
-  async evaluateSubmission(submissionId, marks, guideFeedback) {
+  async evaluateSubmission(submissionId, marksOrPayload, guideFeedback) {
+    const payload =
+      typeof marksOrPayload === 'object' && marksOrPayload !== null
+        ? marksOrPayload
+        : {
+            marks: Number(marksOrPayload),
+            total_marks: 100,
+            assessment_type: 'online',
+            feedback: guideFeedback,
+          };
+
     const data = await request(`/guide/submissions/${submissionId}/evaluate`, {
       method: 'POST',
-      body: JSON.stringify({ marks: Number(marks), feedback: guideFeedback }),
+      body: JSON.stringify({
+        marks: Number(payload.marks),
+        total_marks: Number(payload.totalMarks ?? payload.total_marks ?? 100),
+        assessment_type: payload.assessmentType ?? payload.assessment_type ?? 'online',
+        assessment_date: payload.assessmentDate ?? payload.assessment_date,
+        feedback: payload.feedback ?? guideFeedback,
+      }),
     });
     return data.submission;
+  },
+
+  async getGuideAttendances(filters = {}) {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([k, v]) => {
+      if (v && v !== 'all') params.set(k, String(v));
+    });
+    const qs = params.toString();
+    return request(`/guide/attendances${qs ? `?${qs}` : ''}`);
+  },
+
+  async recordGuideAttendance(payload) {
+    const data = await request('/guide/attendances', {
+      method: 'POST',
+      body: JSON.stringify({
+        student_project_id: Number(payload.studentProjectId),
+        week_number: Number(payload.weekNumber),
+        attendance_type: payload.attendanceType,
+        assessment_date: payload.assessmentDate,
+        remarks: payload.remarks,
+      }),
+    });
+    return data.attendance;
+  },
+
+  async generateProjectAssignments(projectId, role = 'guide') {
+    const prefix = role === 'admin' ? '/admin' : '/guide';
+    return request(`${prefix}/projects/${projectId}/generate-assignments`, {
+      method: 'POST',
+    });
   },
 
   async requestRevision(submissionId, reason) {

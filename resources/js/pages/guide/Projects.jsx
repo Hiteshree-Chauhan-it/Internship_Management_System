@@ -12,6 +12,7 @@ import { api } from '../../api';
 export default function GuideProjects() {
   const { user } = useAuth();
   const [projects, setProjects] = useState([]);
+  const [studentProjects, setStudentProjects] = useState([]);
   const [submissions, setSubmissions] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -20,10 +21,12 @@ export default function GuideProjects() {
       .getGuideProjects(user.id)
       .then((res) => {
         setProjects(res.projects || []);
+        setStudentProjects(res.studentProjects || []);
         setSubmissions(res.submissions || []);
       })
       .catch(() => {
         setProjects([]);
+        setStudentProjects([]);
         setSubmissions([]);
       })
       .finally(() => {
@@ -46,15 +49,30 @@ export default function GuideProjects() {
     { key: 'companyName', label: 'Company' },
     {
       key: 'studentName',
-      label: 'Allocated Student',
-      render: (row) => (
-        <div>
-          <p className="font-medium text-slate-900">{row.studentName}</p>
-          <p className="text-xs text-slate-500">
-            {row.rollNo} • {row.department}
-          </p>
-        </div>
-      ),
+      label: 'Allocated Student(s)',
+      render: (row) => {
+        const members = row.teamMembers || [];
+        if (members.length > 1) {
+          return (
+            <div className="space-y-1">
+              <span className="inline-block text-[11px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
+                Shared • {members.length} Students
+              </span>
+              <p className="text-xs text-slate-600">
+                {members.map((m) => `${m.studentName} (${m.rollNo})`).join(', ')}
+              </p>
+            </div>
+          );
+        }
+        return (
+          <div>
+            <p className="font-medium text-slate-900">{row.studentName}</p>
+            <p className="text-xs text-slate-500">
+              {row.rollNo} • {row.department}
+            </p>
+          </div>
+        );
+      },
     },
     {
       key: 'workMode',
@@ -102,7 +120,7 @@ export default function GuideProjects() {
           />
           <StatCard
             title="Allocated Students"
-            value={projects.length}
+            value={studentProjects.length || projects.length}
             subtitle="Under your mentorship"
             icon={Users}
             accent="blue"

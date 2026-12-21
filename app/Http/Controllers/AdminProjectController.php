@@ -7,7 +7,9 @@ use App\Models\InternshipRequest;
 use App\Models\Notification;
 use App\Models\Project;
 use App\Models\ProjectGuide;
+use App\Models\StudentProject;
 use App\Models\User;
+use App\Services\WeeklyAssignmentGenerator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -27,16 +29,21 @@ class AdminProjectController extends Controller
         ]);
     }
 
-    public function allocateGuide(Request $request, InternshipRequest $internshipRequest): JsonResponse
-    {
+    public function allocateGuide(
+        Request $request,
+        InternshipRequest $internshipRequest,
+        WeeklyAssignmentGenerator $generator
+    ): JsonResponse {
         $input = [
             'guide_id' => $request->input('guide_id', $request->input('guideId')),
             'title' => $request->input('title', $request->input('projectTitle')),
+            'shared_project_id' => $request->input('shared_project_id', $request->input('sharedProjectId')),
         ];
 
         $validated = validator($input, [
             'guide_id' => ['required', 'integer', 'exists:users,id'],
-            'title' => ['required', 'string', 'max:255'],
+            'title' => ['nullable', 'string', 'max:255'],
+            'shared_project_id' => ['nullable', 'string', 'max:40'],
         ])->validate();
 
         $guide = User::with('guideProfile')->find($validated['guide_id']);
@@ -54,68 +61,125 @@ class AdminProjectController extends Controller
 
         $admin = $request->user();
 
-        $result = DB::transaction(function () use ($internshipRequest, $guide, $admin, $validated) {
+        $result = DB::transaction(function () use ($internshipRequest, $guide, $admin, $validated, $generator) {
             $lockedRequest = InternshipRequest::whereKey($internshipRequest->id)->lockForUpdate()->first();
 
+            $existingStudentAssignment = StudentProject::where('internship_request_id', $lockedRequest->id)->lockForUpdate()->first();
             $existingProject = Project::where('internship_request_id', $lockedRequest->id)->lockForUpdate()->first();
-            if ($existingProject) {
+            if ($existingProject || $existingStudentAssignment) {
                 return ['conflict' => true];
             }
 
-            $maxProjects = (int) ($guide->guideProfile?->max_projects ?? config('internship.default_guide_max_projects', 5));
-            $currentWorkload = Project::where('guide_id', $guide->id)
-                ->where('status', Project::STATUS_ACTIVE)
-                ->count();
-
-            if ($currentWorkload >= $maxProjects) {
-                return [
-                    'workload_exceeded' => true,
-                    'max_projects' => $maxProjects,
-                ];
+            $sharedProject = null;
+            if (! empty($validated['shared_project_id'])) {
+                $sharedProject = $this->resolveProject((string) $validated['shared_project_id']);
+                if (! $sharedProject) {
+                    return ['shared_not_found' => true];
+                }
             }
 
-            $projectCode = $this->generateUniqueProjectCode();
+            if ($sharedProject) {
+                $project = $sharedProject;
+                $project->update(['is_shared' => true]);
 
-            $project = Project::create([
-                'project_code' => $projectCode,
-                'internship_request_id' => $lockedRequest->id,
-                'title' => trim($validated['title']),
-                'student_id' => $lockedRequest->student_id,
-                'company_id' => $lockedRequest->company_id,
-                'guide_id' => $guide->id,
-                'status' => Project::STATUS_ACTIVE,
-                'allocated_at' => now(),
-            ]);
+                $alreadyMember = StudentProject::where('student_id', $lockedRequest->student_id)
+                    ->where('project_id', $project->id)
+                    ->exists();
+                if ($alreadyMember) {
+                    return ['conflict' => true];
+                }
 
-            ProjectGuide::create([
-                'project_id' => $project->id,
-                'guide_id' => $guide->id,
-                'assigned_by' => $admin->id,
-                'assigned_at' => now(),
-            ]);
+                $studentProject = StudentProject::create([
+                    'student_id' => $lockedRequest->student_id,
+                    'project_id' => $project->id,
+                    'internship_request_id' => $lockedRequest->id,
+                    'guide_id' => $project->guide_id,
+                    'start_date' => $lockedRequest->start_date,
+                    'end_date' => $lockedRequest->end_date,
+                    'status' => StudentProject::STATUS_ACTIVE,
+                    'allocated_at' => now(),
+                ]);
+            } else {
+                if (empty(trim((string) ($validated['title'] ?? '')))) {
+                    $validated['title'] = $lockedRequest->role_title;
+                }
+
+                $maxProjects = (int) ($guide->guideProfile?->max_projects ?? config('internship.default_guide_max_projects', 5));
+                $currentWorkload = Project::where('guide_id', $guide->id)
+                    ->where('status', Project::STATUS_ACTIVE)
+                    ->count();
+
+                if ($currentWorkload >= $maxProjects) {
+                    return [
+                        'workload_exceeded' => true,
+                        'max_projects' => $maxProjects,
+                    ];
+                }
+
+                $projectCode = $this->generateUniqueProjectCode();
+
+                $project = Project::create([
+                    'project_code' => $projectCode,
+                    'internship_request_id' => $lockedRequest->id,
+                    'title' => trim((string) $validated['title']),
+                    'description' => $lockedRequest->description,
+                    'student_id' => $lockedRequest->student_id,
+                    'company_id' => $lockedRequest->company_id,
+                    'guide_id' => $guide->id,
+                    'status' => Project::STATUS_ACTIVE,
+                    'is_shared' => false,
+                    'allocated_at' => now(),
+                ]);
+
+                $studentProject = StudentProject::create([
+                    'student_id' => $lockedRequest->student_id,
+                    'project_id' => $project->id,
+                    'internship_request_id' => $lockedRequest->id,
+                    'guide_id' => $guide->id,
+                    'start_date' => $lockedRequest->start_date,
+                    'end_date' => $lockedRequest->end_date,
+                    'status' => StudentProject::STATUS_ACTIVE,
+                    'allocated_at' => now(),
+                ]);
+
+                ProjectGuide::create([
+                    'project_id' => $project->id,
+                    'guide_id' => $guide->id,
+                    'assigned_by' => $admin->id,
+                    'assigned_at' => now(),
+                ]);
+            }
+
+            $generatedCount = $generator->generateForStudentProject($studentProject);
 
             $lockedRequest->loadMissing('student');
 
             Notification::create([
                 'user_id' => $lockedRequest->student_id,
                 'title' => 'Guide & Project Allocated',
-                'message' => "{$guide->name} has been assigned to your project {$project->project_code}.",
+                'message' => "{$project->guide?->name} has been assigned to your project {$project->project_code}. {$generatedCount} weekly assignments generated.",
             ]);
 
             Notification::create([
-                'user_id' => $guide->id,
-                'title' => 'New Project Assigned',
-                'message' => "You have been allocated {$project->project_code} ({$lockedRequest->student?->name} — {$lockedRequest->company_name}).",
+                'user_id' => $project->guide_id,
+                'title' => $sharedProject ? 'Student Added to Shared Project' : 'New Project Assigned',
+                'message' => "Student {$lockedRequest->student?->name} allocated to {$project->project_code} ({$lockedRequest->company_name}).",
             ]);
 
             ActivityLog::record(
                 $admin->id,
                 'project_allocated',
-                "Created {$project->project_code} for request #{$lockedRequest->id} and assigned guide {$guide->name}."
+                "Allocated {$lockedRequest->student?->name} to {$project->project_code} and generated {$generatedCount} weekly assignments."
             );
 
             return ['project' => $project];
         });
+
+        if (! empty($result['shared_not_found'])) {
+            return response()->json([
+                'message' => 'Selected shared project was not found.',
+            ], 404);
+        }
 
         if (! empty($result['conflict'])) {
             return response()->json([
@@ -280,7 +344,26 @@ class AdminProjectController extends Controller
         });
 
         return response()->json([
-            'project' => $project->fresh(['student.studentProfile', 'guide', 'company', 'internshipRequest', 'submissions'])->toFrontendArray(),
+            'project' => $project->fresh(['student.studentProfile', 'guide', 'company', 'internshipRequest', 'submissions', 'studentProjects.student.studentProfile'])->toFrontendArray(),
+        ]);
+    }
+
+    public function generateAssignments(string $id, WeeklyAssignmentGenerator $generator): JsonResponse
+    {
+        $project = $this->resolveProject($id);
+        if (! $project) {
+            return response()->json(['message' => 'Project not found.'], 404);
+        }
+
+        $studentProjects = StudentProject::where('project_id', $project->id)->get();
+        $totalCreated = 0;
+        foreach ($studentProjects as $sp) {
+            $totalCreated += $generator->generateForStudentProject($sp);
+        }
+
+        return response()->json([
+            'generatedCount' => $totalCreated,
+            'message' => "{$totalCreated} weekly assignment(s) generated.",
         ]);
     }
 

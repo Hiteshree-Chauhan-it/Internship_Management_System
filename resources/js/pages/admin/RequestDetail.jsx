@@ -11,6 +11,8 @@ export default function AdminRequestDetail() {
   const navigate = useNavigate();
   const [request, setRequest] = useState(null);
   const [guides, setGuides] = useState([]);
+  const [existingProjects, setExistingProjects] = useState([]);
+  const [sharedProjectId, setSharedProjectId] = useState('');
   const [project, setProject] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -23,9 +25,13 @@ export default function AdminRequestDetail() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const res = await api.getRequestById(id);
+      const [res, overview] = await Promise.all([
+        api.getRequestById(id),
+        api.getAdminOverview().catch(() => ({ projects: [] })),
+      ]);
       setRequest(res.request);
       setGuides(res.guides || []);
+      setExistingProjects(overview.projects || []);
       setProject(res.project);
       setRemarks(res.request?.adminRemarks || '');
       setProjectTitle(res.project?.title || res.request?.roleTitle || '');
@@ -69,8 +75,17 @@ export default function AdminRequestDetail() {
         if (request?.status === 'pending') {
           await api.reviewRequest(id, 'approved', remarks || 'Approved during guide allocation.');
         }
-        const projectId = await api.allocateGuideToRequest(id, selectedGuide, projectTitle);
-        setMessage(`Guide allocated and Project ${projectId} created.`);
+        const projectId = await api.allocateGuideToRequest(
+          id,
+          selectedGuide,
+          projectTitle,
+          sharedProjectId || null
+        );
+        setMessage(
+          sharedProjectId
+            ? `Student added to shared project ${projectId} and weekly assignments generated.`
+            : `Guide allocated, Project ${projectId} created, and weekly assignments generated.`
+        );
       }
       await loadData();
     } catch (err) {
@@ -255,16 +270,40 @@ export default function AdminRequestDetail() {
             )}
 
             <form onSubmit={handleAllocateGuide} className="space-y-4">
+              {!project && existingProjects.length > 0 && (
+                <Select
+                  label="Allocation Mode"
+                  value={sharedProjectId}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setSharedProjectId(val);
+                    const found = existingProjects.find((p) => p.id === val);
+                    if (found) {
+                      setProjectTitle(found.title);
+                      setSelectedGuide(String(found.guideId));
+                    }
+                  }}
+                  options={[
+                    { value: '', label: 'Create New Individual Project' },
+                    ...existingProjects.map((p) => ({
+                      value: p.id,
+                      label: `Share Existing: ${p.id} — ${p.title} (${p.guideName})`,
+                    })),
+                  ]}
+                />
+              )}
               <Input
                 label="Project Title"
                 value={projectTitle}
                 onChange={(e) => setProjectTitle(e.target.value)}
+                disabled={Boolean(sharedProjectId)}
                 required
               />
               <Select
                 label="Select Faculty Guide"
                 value={selectedGuide}
                 onChange={(e) => setSelectedGuide(e.target.value)}
+                disabled={Boolean(sharedProjectId)}
                 options={guides.map((g) => ({
                   value: String(g.id),
                   label: `${g.name} (${g.department})`,

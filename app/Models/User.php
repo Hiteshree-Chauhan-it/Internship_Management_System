@@ -22,6 +22,7 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
+        'must_change_password',
         'role',
         'department',
         'phone',
@@ -36,6 +37,7 @@ class User extends Authenticatable
     {
         return [
             'password' => 'hashed',
+            'must_change_password' => 'boolean',
         ];
     }
 
@@ -105,6 +107,7 @@ class User extends Authenticatable
             'role' => $this->role,
             'department' => $this->department,
             'phone' => $this->phone,
+            'mustChangePassword' => (bool) $this->must_change_password,
         ];
 
         if ($this->studentProfile) {

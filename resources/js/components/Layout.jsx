@@ -17,6 +17,7 @@ import {
     FileSpreadsheet,
     CalendarCheck2,
     UserCircle,
+    UserPlus,
 } from 'lucide-react';
 import { useAuth } from '../AuthContext';
 import { api } from '../api';
@@ -44,8 +45,9 @@ const NAV_BY_ROLE = {
         { label: 'Notifications', to: '/notifications', icon: Bell },
     ],
     hod: [
-        { label: 'HOD Overview', to: '/hod/dashboard', icon: BarChart3 },
+        { label: 'HOD Dashboard', to: '/hod/dashboard', icon: BarChart3 },
         { label: 'Allocation Reports', to: '/hod/allocations', icon: FileSpreadsheet },
+        { label: 'Add Students', to: '/hod/add-students', icon: UserPlus },
         { label: 'Notifications', to: '/notifications', icon: Bell },
     ],
 };
@@ -139,7 +141,9 @@ export default function Layout({ title, children }) {
                     </div>
                     <div className="min-w-0 flex-1">
                         <p className="text-sm font-medium text-slate-900 truncate">{user?.name}</p>
-                        <p className="text-xs text-slate-500 truncate">{user?.department}</p>
+                        <p className="text-xs text-slate-500 truncate">
+                            {user?.role === 'hod' ? 'Information Technology' : user?.department}
+                        </p>
                     </div>
                 </Link>
                 <button

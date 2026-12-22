@@ -92,6 +92,7 @@ class AuthController extends Controller
 
         $user->update([
             'password' => Hash::make($validated['password']),
+            'must_change_password' => false,
         ]);
 
         ActivityLog::record($user->id, 'password_changed', "{$user->name} changed their account password.");

@@ -532,9 +532,49 @@ export const api = {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = format === 'xlsx' ? 'internship_analytics_report.xlsx' : 'internship_analytics_report.csv';
+    a.download =
+      format === 'xlsx'
+        ? 'it_allocation_report.xlsx'
+        : format === 'pdf'
+          ? 'it_allocation_report.pdf'
+          : 'it_allocation_report.csv';
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+
+  async downloadStudentImportTemplate(format = 'csv') {
+    const token = getAuthToken();
+    const res = await fetch(`${API_BASE}/hod/students-import/template?format=${format}`, {
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    if (!res.ok) {
+      throw new Error('Could not download sample template.');
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = format === 'xlsx' ? 'student_import_template.xlsx' : 'student_import_template.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+
+  async previewStudentImport(file) {
+    const formData = new FormData();
+    formData.append('file', file);
+    return request('/hod/students-import/preview', {
+      method: 'POST',
+      body: formData,
+    });
+  },
+
+  async commitStudentImport(rows) {
+    return request('/hod/students-import/commit', {
+      method: 'POST',
+      body: JSON.stringify({ rows }),
+    });
   },
 
   async exportHodAllocationsCsv(filters = {}) {

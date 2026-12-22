@@ -6,6 +6,7 @@ use App\Http\Controllers\AdminRequestController;
 use App\Http\Controllers\AdminTaskController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\GuideController;
+use App\Http\Controllers\HodStudentImportController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\StudentReportController;
 use App\Http\Controllers\StudentRequestController;
@@ -87,7 +88,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/attendances', [GuideController::class, 'recordAttendance']);
     });
 
-    // HOD / Super Admin (Read-Only) Routes
+    // HOD / Super Admin (Read-Only + Student Import) Routes
     Route::middleware('role:hod,admin')->prefix('hod')->group(function () {
         Route::get('/dashboard', [SuperAdminController::class, 'dashboard']);
         Route::get('/allocations', [SuperAdminController::class, 'allocations']);
@@ -96,5 +97,11 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/students', [SuperAdminController::class, 'students']);
         Route::get('/students/{student}', [SuperAdminController::class, 'studentDetail']);
         Route::get('/students-export', [SuperAdminController::class, 'exportFiltered']);
+    });
+
+    Route::middleware('role:hod')->prefix('hod/students-import')->group(function () {
+        Route::get('/template', [HodStudentImportController::class, 'sampleTemplate']);
+        Route::post('/preview', [HodStudentImportController::class, 'preview']);
+        Route::post('/commit', [HodStudentImportController::class, 'commit']);
     });
 });

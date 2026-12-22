@@ -11,6 +11,8 @@ use App\Models\StudentProject;
 use App\Models\Submission;
 use App\Models\Technology;
 use App\Models\User;
+use App\Models\WeeklyTask;
+use App\Services\SimplePdfExporter;
 use App\Services\SimpleXlsxExporter;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -22,7 +24,7 @@ class SuperAdminController extends Controller
 {
     public function dashboard(): JsonResponse
     {
-        return response()->json($this->buildOverviewPayload());
+        return response()->json($this->buildMonitoringPayload());
     }
 
     public function allocations(): JsonResponse
@@ -59,7 +61,6 @@ class SuperAdminController extends Controller
                 return [
                     'id' => $g->id,
                     'name' => $g->name,
-                    'department' => $g->department,
                     'designation' => $g->guideProfile?->designation ?? 'Faculty Guide',
                     'specialization' => $g->guideProfile?->specialization ?? '',
                     'maxProjects' => (int) ($g->guideProfile?->max_projects ?? 5),
@@ -88,7 +89,6 @@ class SuperAdminController extends Controller
             ])
             ->values();
 
-        $departments = User::where('role', User::ROLE_STUDENT)->distinct()->pluck('department')->filter()->sort()->values();
         $batches = StudentProfile::distinct()->pluck('batch')->filter()->sort()->values();
         $semesters = StudentProfile::distinct()->pluck('semester')->filter()->sort()->values();
         $divisions = StudentProfile::distinct()->pluck('division')->filter()->sort()->values();
@@ -104,7 +104,6 @@ class SuperAdminController extends Controller
             'guides' => $guides,
             'technologies' => $technologies,
             'projects' => $projects,
-            'departments' => $departments,
             'batches' => $batches,
             'semesters' => $semesters,
             'divisions' => $divisions,
@@ -169,8 +168,11 @@ class SuperAdminController extends Controller
         ]);
     }
 
-    public function exportFiltered(Request $request, SimpleXlsxExporter $xlsxExporter): StreamedResponse|BinaryFileResponse
-    {
+    public function exportFiltered(
+        Request $request,
+        SimpleXlsxExporter $xlsxExporter,
+        SimplePdfExporter $pdfExporter
+    ): StreamedResponse|BinaryFileResponse {
         $format = strtolower((string) $request->query('format', 'csv'));
         $sortBy = (string) $request->query('sort_by', 'roll_no');
         $sortDir = strtolower((string) $request->query('sort_dir', 'asc')) === 'desc' ? 'desc' : 'asc';
@@ -184,51 +186,58 @@ class SuperAdminController extends Controller
             'Student ID',
             'Student Name',
             'Email',
-            'Department',
             'Batch',
             'Semester',
+            'Division',
             'Company',
-            'Company Location',
             'Placement Status',
-            'Request Status',
             'Project ID',
             'Project Name',
-            'Project Status',
             'Technology Stack',
             'Internal Guide',
             'Internship Mode',
             'Start Date',
             'End Date',
-            'Weeks Submitted',
         ];
 
         $rows = $students->map(fn (array $r) => [
             $r['rollNo'],
             $r['studentName'],
             $r['email'],
-            $r['department'],
             $r['batch'],
             $r['semester'],
-            $r['companyName'] ?: '—',
-            $r['companyLocation'] ?: '—',
+            $r['division'],
+            $r['companyName'] ?: '-',
             $r['placementStatusLabel'],
-            $r['requestStatus'] ?: '—',
-            $r['projectId'] ?: '—',
-            $r['projectTitle'] ?: '—',
-            $r['projectStatus'] ?: '—',
-            implode(', ', $r['technologies']),
+            $r['projectId'] ?: '-',
+            $r['projectTitle'] ?: '-',
+            ! empty($r['technologies']) ? implode(', ', $r['technologies']) : '-',
             $r['guideName'] ?: 'Unallocated',
-            $r['workMode'] ? strtoupper($r['workMode']) : '—',
-            $r['startDate'] ?: '—',
-            $r['endDate'] ?: '—',
-            "{$r['completedWeeksCount']}/{$r['minRequiredWeeks']}",
+            $r['workMode'] ? strtoupper($r['workMode']) : '-',
+            $r['startDate'] ?: '-',
+            $r['endDate'] ?: '-',
         ])->all();
 
         if ($format === 'xlsx') {
             $path = $xlsxExporter->createTempXlsx($headers, $rows);
 
-            return response()->download($path, 'internship_analytics_report.xlsx', [
+            return response()->download($path, 'it_allocation_report.xlsx', [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ])->deleteFileAfterSend(true);
+        }
+
+        if ($format === 'pdf') {
+            $generatedAt = now()->format('Y-m-d H:i');
+            $subtitle = "Department: Information Technology   |   Records: {$students->count()}   |   Generated: {$generatedAt}";
+            $path = $pdfExporter->createTempPdf(
+                'Information Technology - Internship Allocation Report',
+                $subtitle,
+                $headers,
+                $rows
+            );
+
+            return response()->download($path, 'it_allocation_report.pdf', [
+                'Content-Type' => 'application/pdf',
             ])->deleteFileAfterSend(true);
         }
 
@@ -239,29 +248,25 @@ class SuperAdminController extends Controller
                 fputcsv($handle, $row);
             }
             fclose($handle);
-        }, 'internship_analytics_report.csv', [
+        }, 'it_allocation_report.csv', [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
     }
 
     public function export(Request $request): StreamedResponse
     {
-        $department = $request->query('department', 'all');
         $search = strtolower(trim((string) $request->query('search', '')));
 
         $projects = Project::with(['student.studentProfile', 'guide', 'company', 'internshipRequest'])
             ->orderBy('project_code')
             ->get()
             ->map->toFrontendArray()
-            ->filter(function (array $project) use ($department, $search) {
-                $matchesDept = $department === 'all' || $department === '' || $project['department'] === $department;
-                $matchesSearch = $search === ''
+            ->filter(function (array $project) use ($search) {
+                return $search === ''
                     || str_contains(strtolower($project['id']), $search)
                     || str_contains(strtolower($project['studentName']), $search)
                     || str_contains(strtolower($project['guideName']), $search)
                     || str_contains(strtolower($project['companyName']), $search);
-
-                return $matchesDept && $matchesSearch;
             })
             ->values();
 
@@ -272,7 +277,6 @@ class SuperAdminController extends Controller
                 'Title',
                 'Student',
                 'Roll No',
-                'Department',
                 'Company',
                 'Guide',
                 'Allocated Date',
@@ -285,7 +289,6 @@ class SuperAdminController extends Controller
                     $project['title'],
                     $project['studentName'],
                     $project['rollNo'],
-                    $project['department'],
                     $project['companyName'],
                     $project['guideName'],
                     $project['allocatedAt'],
@@ -297,6 +300,183 @@ class SuperAdminController extends Controller
         }, 'allocation_report.csv', [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
+    }
+
+    private function buildMonitoringPayload(): array
+    {
+        $students = User::with([
+            'studentProfile',
+            'internshipRequests.company',
+            'studentAssignments.project.company',
+            'studentAssignments.project.guide',
+            'studentAssignments.weeklyTasks',
+            'submissions.evaluation',
+            'assessmentAttendances',
+        ])
+            ->where('role', User::ROLE_STUDENT)
+            ->orderBy('name')
+            ->get();
+
+        $totalStudents = $students->count();
+        $placedStudents = $students->filter(function (User $s) {
+            return $s->studentAssignments->isNotEmpty()
+                || $s->internshipRequests->contains('status', InternshipRequest::STATUS_APPROVED);
+        })->count();
+        $notPlacedStudents = max(0, $totalStudents - $placedStudents);
+        $ongoingInternships = StudentProject::where('status', StudentProject::STATUS_ACTIVE)->count();
+        $totalCompanies = Company::count();
+
+        // Attendance Overview (real database records)
+        $allAttendances = AssessmentAttendance::orderBy('week_number')->get();
+        $attTotal = $allAttendances->count();
+        $attOnline = $allAttendances->where('attendance_type', AssessmentAttendance::TYPE_ONLINE)->count();
+        $attOffline = $allAttendances->where('attendance_type', AssessmentAttendance::TYPE_OFFLINE)->count();
+        $attAbsent = $allAttendances->where('attendance_type', AssessmentAttendance::TYPE_ABSENT)->count();
+        $presentCount = $attOnline + $attOffline;
+        $attendanceRate = $attTotal > 0 ? round(($presentCount / $attTotal) * 100, 1) : 0;
+
+        $weekBreakdown = $allAttendances->groupBy('week_number')->map(function ($group, $week) {
+            return [
+                'weekNumber' => (int) $week,
+                'total' => $group->count(),
+                'online' => $group->where('attendance_type', AssessmentAttendance::TYPE_ONLINE)->count(),
+                'offline' => $group->where('attendance_type', AssessmentAttendance::TYPE_OFFLINE)->count(),
+                'absent' => $group->where('attendance_type', AssessmentAttendance::TYPE_ABSENT)->count(),
+            ];
+        })->sortBy('weekNumber')->values();
+
+        // Global fallback tasks when student-specific tasks are not yet created
+        $globalTasks = WeeklyTask::whereNull('student_project_id')
+            ->whereNull('project_id')
+            ->orderBy('week_number')
+            ->get();
+
+        $minRequiredWeeks = (int) config('internship.min_weekly_reports', 5);
+        $missingReports = [];
+        $requiringAttention = [];
+
+        foreach ($students as $student) {
+            $assignment = $student->studentAssignments->sortByDesc('id')->first();
+            $project = $assignment?->project;
+            $latestRequest = $student->internshipRequests->sortByDesc('id')->first();
+            $rollNo = $student->studentProfile?->roll_no ?? '—';
+
+            $submittedWeeks = $student->submissions->pluck('week_number')->map(fn ($w) => (int) $w)->unique()->values()->all();
+            $lastSubmission = $student->submissions->sortByDesc('submitted_at')->first();
+            $lastSubmittedDate = $lastSubmission?->submitted_at?->format('Y-m-d') ?? null;
+
+            $reasons = [];
+
+            // Check missing weekly reports for active/allocated students
+            if ($assignment && $project) {
+                $assignedTasks = $assignment->weeklyTasks->isNotEmpty()
+                    ? $assignment->weeklyTasks
+                    : $globalTasks;
+
+                $dueTasks = $assignedTasks->filter(fn (WeeklyTask $t) => $t->due_date && $t->due_date->lte(now()));
+                $missingWeekNums = $dueTasks
+                    ->pluck('week_number')
+                    ->map(fn ($w) => (int) $w)
+                    ->reject(fn (int $w) => in_array($w, $submittedWeeks, true))
+                    ->values()
+                    ->all();
+
+                // Also flag if fewer than minimum 5 weeks submitted and no due tasks matched
+                if (empty($missingWeekNums) && count($submittedWeeks) < $minRequiredWeeks) {
+                    $nextExpected = 1;
+                    while (in_array($nextExpected, $submittedWeeks, true)) {
+                        $nextExpected++;
+                    }
+                    $missingWeekNums[] = $nextExpected;
+                }
+
+                if (! empty($missingWeekNums)) {
+                    $missingLabel = implode(', ', array_map(fn ($w) => "Week {$w}", $missingWeekNums));
+                    $companyName = $project->company?->name ?? $latestRequest?->company_name ?? '—';
+                    $guideName = $assignment->guide?->name ?? $project->guide?->name ?? 'Unallocated';
+
+                    $missingReports[] = [
+                        'id' => $student->id,
+                        'rollNo' => $rollNo,
+                        'studentName' => $student->name,
+                        'companyName' => $companyName,
+                        'projectId' => $project->project_code,
+                        'guideName' => $guideName,
+                        'missingWeeks' => $missingLabel,
+                        'submittedCount' => count($submittedWeeks),
+                        'minRequiredWeeks' => $minRequiredWeeks,
+                        'lastSubmissionDate' => $lastSubmittedDate ?? 'Never',
+                        'status' => count($submittedWeeks) === 0 ? 'Not Started' : 'Delayed / Pending',
+                    ];
+
+                    $reasons[] = "Missing weekly report ({$missingLabel})";
+                }
+
+                // Check revision required submissions
+                $revisions = $student->submissions->where('status', Submission::STATUS_REVISION_REQUIRED);
+                if ($revisions->isNotEmpty()) {
+                    $revWeeks = $revisions->pluck('week_number')->unique()->map(fn ($w) => "Week {$w}")->implode(', ');
+                    $reasons[] = "Revision required ({$revWeeks})";
+                }
+
+                // Check attendance gaps or absences
+                $absentAttendances = $student->assessmentAttendances->where('attendance_type', AssessmentAttendance::TYPE_ABSENT);
+                if ($absentAttendances->isNotEmpty()) {
+                    $absWeeks = $absentAttendances->pluck('week_number')->unique()->map(fn ($w) => "Week {$w}")->implode(', ');
+                    $reasons[] = "Marked Absent in assessment ({$absWeeks})";
+                }
+
+                $recordedWeeks = $student->assessmentAttendances->pluck('week_number')->map(fn ($w) => (int) $w)->unique()->all();
+                $unrecordedSubmissions = array_diff($submittedWeeks, $recordedWeeks);
+                if (! empty($unrecordedSubmissions)) {
+                    $reasons[] = 'Pending assessment attendance record';
+                }
+            } else {
+                // Unplaced or pending/rejected request
+                if ($latestRequest && $latestRequest->status === InternshipRequest::STATUS_REJECTED) {
+                    $reasons[] = 'Internship request rejected (needs resubmission)';
+                } elseif ($latestRequest && $latestRequest->status === InternshipRequest::STATUS_PENDING) {
+                    $reasons[] = 'Internship request pending verification';
+                } else {
+                    $reasons[] = 'Not placed / No internship request submitted';
+                }
+            }
+
+            if (! empty($reasons)) {
+                $requiringAttention[] = [
+                    'id' => $student->id,
+                    'rollNo' => $rollNo,
+                    'studentName' => $student->name,
+                    'email' => $student->email,
+                    'companyName' => $project?->company?->name ?? $latestRequest?->company_name ?? '—',
+                    'projectId' => $project?->project_code ?? '—',
+                    'guideName' => $assignment?->guide?->name ?? $project?->guide?->name ?? 'Unallocated',
+                    'reasons' => $reasons,
+                    'severity' => count($reasons) > 1 ? 'high' : 'medium',
+                ];
+            }
+        }
+
+        return [
+            'summary' => [
+                'totalStudents' => $totalStudents,
+                'placedStudents' => $placedStudents,
+                'notPlacedStudents' => $notPlacedStudents,
+                'ongoingInternships' => $ongoingInternships,
+                'totalCompanies' => $totalCompanies,
+            ],
+            'attendanceOverview' => [
+                'total' => $attTotal,
+                'online' => $attOnline,
+                'offline' => $attOffline,
+                'absent' => $attAbsent,
+                'presentCount' => $presentCount,
+                'attendanceRate' => $attendanceRate,
+                'weekBreakdown' => $weekBreakdown,
+            ],
+            'missingReports' => $missingReports,
+            'requiringAttention' => $requiringAttention,
+        ];
     }
 
     private function buildFilteredStudentQuery(Request $request): Builder
@@ -315,7 +495,7 @@ class SuperAdminController extends Controller
                 'assessmentAttendances',
             ]);
 
-        // Global search
+        // Global search across Student ID, Name, Email, Company, Project ID, Project Name
         if ($request->filled('search')) {
             $q = '%'.trim((string) $request->query('search')).'%';
             $query->where(function (Builder $outer) use ($q) {
@@ -325,11 +505,14 @@ class SuperAdminController extends Controller
                     ->orWhereHas('internshipRequests', fn (Builder $ir) => $ir->where('company_name', 'like', $q))
                     ->orWhereHas('studentAssignments.project', fn (Builder $p) => $p
                         ->where('project_code', 'like', $q)
+                        ->orWhere('title', 'like', $q))
+                    ->orWhereHas('studentProjects', fn (Builder $p) => $p
+                        ->where('project_code', 'like', $q)
                         ->orWhere('title', 'like', $q));
             });
         }
 
-        // Student Information filters
+        // Group 1: Student Information
         if ($request->filled('student_id')) {
             $sid = '%'.trim((string) $request->query('student_id')).'%';
             $query->whereHas('studentProfile', fn (Builder $sp) => $sp->where('roll_no', 'like', $sid));
@@ -339,9 +522,6 @@ class SuperAdminController extends Controller
         }
         if ($request->filled('email')) {
             $query->where('users.email', 'like', '%'.trim((string) $request->query('email')).'%');
-        }
-        if ($request->filled('department') && $request->query('department') !== 'all') {
-            $query->where('users.department', $request->query('department'));
         }
         if ($request->filled('batch') && $request->query('batch') !== 'all') {
             $query->whereHas('studentProfile', fn (Builder $sp) => $sp->where('batch', $request->query('batch')));
@@ -353,19 +533,22 @@ class SuperAdminController extends Controller
             $query->whereHas('studentProfile', fn (Builder $sp) => $sp->where('division', $request->query('division')));
         }
 
-        // Company-Based Filters (supports multiple companies)
+        // Group 2: Placement & Company Information
         $companyIds = $this->parseArrayParam($request->query('company_ids'));
         if (! empty($companyIds)) {
-            $query->where(function (Builder $q) use ($companyIds) {
-                $q->whereHas('studentAssignments.project', fn (Builder $p) => $p->whereIn('company_id', $companyIds))
-                    ->orWhereHas('internshipRequests', fn (Builder $ir) => $ir->whereIn('company_id', $companyIds));
+            $intIds = array_map('intval', $companyIds);
+            $query->where(function (Builder $q) use ($intIds) {
+                $q->whereHas('studentAssignments.project', fn (Builder $p) => $p->whereIn('company_id', $intIds))
+                    ->orWhereHas('studentProjects', fn (Builder $p) => $p->whereIn('company_id', $intIds))
+                    ->orWhereHas('internshipRequests', fn (Builder $ir) => $ir->whereIn('company_id', $intIds));
             });
         }
         if ($request->filled('company_name')) {
             $cname = '%'.trim((string) $request->query('company_name')).'%';
             $query->where(function (Builder $q) use ($cname) {
                 $q->whereHas('internshipRequests', fn (Builder $ir) => $ir->where('company_name', 'like', $cname))
-                    ->orWhereHas('studentAssignments.project.company', fn (Builder $c) => $c->where('name', 'like', $cname));
+                    ->orWhereHas('studentAssignments.project.company', fn (Builder $c) => $c->where('name', 'like', $cname))
+                    ->orWhereHas('studentProjects.company', fn (Builder $c) => $c->where('name', 'like', $cname));
             });
         }
         if ($request->filled('company_location') && $request->query('company_location') !== 'all') {
@@ -375,87 +558,93 @@ class SuperAdminController extends Controller
                     ->orWhereHas('studentAssignments.project.company', fn (Builder $c) => $c->where('location', 'like', $loc));
             });
         }
-
-        // Placement / Application Status Filter
         if ($request->filled('placement_status') && $request->query('placement_status') !== 'all') {
             $status = strtolower((string) $request->query('placement_status'));
             match ($status) {
                 'placed' => $query->where(function (Builder $q) {
                     $q->whereHas('studentAssignments')
+                        ->orWhereHas('studentProjects')
                         ->orWhereHas('internshipRequests', fn (Builder $ir) => $ir->where('status', InternshipRequest::STATUS_APPROVED));
                 }),
                 'not_placed' => $query->whereDoesntHave('studentAssignments')
+                    ->whereDoesntHave('studentProjects')
                     ->whereDoesntHave('internshipRequests', fn (Builder $ir) => $ir->where('status', InternshipRequest::STATUS_APPROVED)),
                 'approved' => $query->whereHas('internshipRequests', fn (Builder $ir) => $ir->where('status', InternshipRequest::STATUS_APPROVED)),
                 'pending' => $query->whereHas('internshipRequests', fn (Builder $ir) => $ir->where('status', InternshipRequest::STATUS_PENDING)),
                 'rejected' => $query->whereHas('internshipRequests', fn (Builder $ir) => $ir->where('status', InternshipRequest::STATUS_REJECTED)),
-                'working' => $query->whereHas('studentAssignments', fn (Builder $sp) => $sp->where('status', StudentProject::STATUS_ACTIVE)),
-                'completed' => $query->whereHas('studentAssignments', fn (Builder $sp) => $sp->where('status', StudentProject::STATUS_COMPLETED)),
+                'working' => $query->where(function (Builder $q) {
+                    $q->whereHas('studentAssignments', fn (Builder $sp) => $sp->where('status', StudentProject::STATUS_ACTIVE))
+                        ->orWhereHas('studentProjects', fn (Builder $p) => $p->where('status', Project::STATUS_ACTIVE));
+                }),
+                'completed' => $query->where(function (Builder $q) {
+                    $q->whereHas('studentAssignments', fn (Builder $sp) => $sp->where('status', StudentProject::STATUS_COMPLETED))
+                        ->orWhereHas('studentProjects', fn (Builder $p) => $p->where('status', Project::STATUS_COMPLETED));
+                }),
                 default => null,
             };
         }
 
-        // Internal Guide / Faculty Filters
-        if ($request->filled('guide_id') && $request->query('guide_id') !== 'all') {
-            $gid = (int) $request->query('guide_id');
-            $query->whereHas('studentAssignments', fn (Builder $sp) => $sp->where('guide_id', $gid));
-        }
-        if ($request->filled('guide_name')) {
-            $gname = '%'.trim((string) $request->query('guide_name')).'%';
-            $query->whereHas('studentAssignments.guide', fn (Builder $g) => $g->where('name', 'like', $gname));
-        }
-        if ($request->filled('guide_allocated') && $request->query('guide_allocated') !== 'all') {
-            if ($request->query('guide_allocated') === 'allocated') {
-                $query->whereHas('studentAssignments');
-            } elseif ($request->query('guide_allocated') === 'unallocated') {
-                $query->whereDoesntHave('studentAssignments');
-            }
-        }
-
-        // Technology Stack Filter (multi-select)
-        $technologies = $this->parseArrayParam($request->query('technologies'));
-        if (! empty($technologies)) {
-            $techMode = strtolower((string) $request->query('tech_match', 'any')); // any (OR) or all (AND)
-            if ($techMode === 'all') {
-                foreach ($technologies as $techName) {
-                    $query->whereHas('studentAssignments.project.technologies', fn (Builder $t) => $t->where('name', $techName));
-                }
-            } else {
-                $query->whereHas('studentAssignments.project.technologies', fn (Builder $t) => $t->whereIn('name', $technologies));
-            }
-        }
-
-        // Project-Based Filters
+        // Group 3: Project & Technology Stack Information
         if ($request->filled('project_id')) {
             $pid = '%'.trim((string) $request->query('project_id')).'%';
-            $query->whereHas('studentAssignments.project', fn (Builder $p) => $p->where('project_code', 'like', $pid));
+            $query->where(function (Builder $q) use ($pid) {
+                $q->whereHas('studentAssignments.project', fn (Builder $p) => $p->where('project_code', 'like', $pid))
+                    ->orWhereHas('studentProjects', fn (Builder $p) => $p->where('project_code', 'like', $pid));
+            });
         }
         if ($request->filled('project_name')) {
             $pname = '%'.trim((string) $request->query('project_name')).'%';
-            $query->whereHas('studentAssignments.project', fn (Builder $p) => $p->where('title', 'like', $pname));
+            $query->where(function (Builder $q) use ($pname) {
+                $q->whereHas('studentAssignments.project', fn (Builder $p) => $p->where('title', 'like', $pname))
+                    ->orWhereHas('studentProjects', fn (Builder $p) => $p->where('title', 'like', $pname));
+            });
         }
         if ($request->filled('project_status') && $request->query('project_status') !== 'all') {
             $pstatus = $request->query('project_status');
-            $query->whereHas('studentAssignments.project', fn (Builder $p) => $p->where('status', $pstatus));
+            $query->where(function (Builder $q) use ($pstatus) {
+                $q->whereHas('studentAssignments.project', fn (Builder $p) => $p->where('status', $pstatus))
+                    ->orWhereHas('studentProjects', fn (Builder $p) => $p->where('status', $pstatus));
+            });
+        }
+        $technologies = $this->parseArrayParam($request->query('technologies'));
+        if (! empty($technologies)) {
+            $techMode = strtolower((string) $request->query('tech_match', 'any'));
+            if ($techMode === 'all') {
+                foreach ($technologies as $techName) {
+                    $query->where(function (Builder $q) use ($techName) {
+                        $q->whereHas('studentAssignments.project.technologies', fn (Builder $t) => $t->where('name', $techName))
+                            ->orWhereHas('studentProjects.technologies', fn (Builder $t) => $t->where('name', $techName));
+                    });
+                }
+            } else {
+                $query->where(function (Builder $q) use ($technologies) {
+                    $q->whereHas('studentAssignments.project.technologies', fn (Builder $t) => $t->whereIn('name', $technologies))
+                        ->orWhereHas('studentProjects.technologies', fn (Builder $t) => $t->whereIn('name', $technologies));
+                });
+            }
         }
 
-        // Internship Dates & Company Links
-        if ($request->filled('start_date')) {
-            $startDate = $request->query('start_date');
-            $query->whereHas('studentAssignments', fn (Builder $sp) => $sp->whereDate('start_date', '>=', $startDate));
+        // Group 4: Internal Guide Information
+        if ($request->filled('guide_id') && $request->query('guide_id') !== 'all') {
+            $gid = (int) $request->query('guide_id');
+            $query->where(function (Builder $q) use ($gid) {
+                $q->whereHas('studentAssignments', fn (Builder $sp) => $sp->where('guide_id', $gid))
+                    ->orWhereHas('studentProjects', fn (Builder $p) => $p->where('guide_id', $gid));
+            });
         }
-        if ($request->filled('end_date')) {
-            $endDate = $request->query('end_date');
-            $query->whereHas('studentAssignments', fn (Builder $sp) => $sp->whereDate('end_date', '<=', $endDate));
-        }
-        if ($request->boolean('has_website')) {
-            $query->whereHas('internshipRequests', fn (Builder $ir) => $ir->whereNotNull('company_website')->where('company_website', '!=', ''));
-        }
-        if ($request->boolean('has_linkedin')) {
-            $query->whereHas('internshipRequests', fn (Builder $ir) => $ir->whereNotNull('company_linkedin')->where('company_linkedin', '!=', ''));
+        if ($request->filled('guide_allocated') && $request->query('guide_allocated') !== 'all') {
+            if ($request->query('guide_allocated') === 'allocated') {
+                $query->where(function (Builder $q) {
+                    $q->whereHas('studentAssignments')
+                        ->orWhereHas('studentProjects');
+                });
+            } elseif ($request->query('guide_allocated') === 'unallocated') {
+                $query->whereDoesntHave('studentAssignments')
+                    ->whereDoesntHave('studentProjects');
+            }
         }
 
-        // Work Mode (Online / Offline / Hybrid)
+        // Group 5: Internship Information (Mode, Dates, Submission, Attendance)
         if ($request->filled('work_mode') && $request->query('work_mode') !== 'all') {
             $mode = strtolower((string) $request->query('work_mode'));
             if ($mode === 'hybrid') {
@@ -468,11 +657,23 @@ class SuperAdminController extends Controller
                 });
             } else {
                 $query->whereHas('submissions', fn (Builder $s) => $s->where('work_mode', $mode))
-                    ->whereDoesntHave('submissions', fn (Builder $s) => $s->where('work_mode', '!=', $mode));
+                    ->whereDoesntHave('submissions', fn (Builder $s) => $s->whereNotNull('work_mode')->where('work_mode', '!=', $mode));
             }
         }
-
-        // Weekly Submission Status & Assessment Attendance
+        if ($request->filled('start_date')) {
+            $startDate = $request->query('start_date');
+            $query->where(function (Builder $q) use ($startDate) {
+                $q->whereHas('studentAssignments', fn (Builder $sp) => $sp->whereDate('start_date', '>=', $startDate))
+                    ->orWhereHas('internshipRequests', fn (Builder $ir) => $ir->whereDate('start_date', '>=', $startDate));
+            });
+        }
+        if ($request->filled('end_date')) {
+            $endDate = $request->query('end_date');
+            $query->where(function (Builder $q) use ($endDate) {
+                $q->whereHas('studentAssignments', fn (Builder $sp) => $sp->whereDate('end_date', '<=', $endDate))
+                    ->orWhereHas('internshipRequests', fn (Builder $ir) => $ir->whereDate('end_date', '<=', $endDate));
+            });
+        }
         if ($request->filled('submission_status') && $request->query('submission_status') !== 'all') {
             $subStatus = $request->query('submission_status');
             if ($subStatus === 'none') {
@@ -486,6 +687,14 @@ class SuperAdminController extends Controller
             $query->whereHas('assessmentAttendances', fn (Builder $a) => $a->where('attendance_type', $attType));
         }
 
+        // Group 6: Additional Filters
+        if ($request->boolean('has_website')) {
+            $query->whereHas('internshipRequests', fn (Builder $ir) => $ir->whereNotNull('company_website')->where('company_website', '!=', ''));
+        }
+        if ($request->boolean('has_linkedin')) {
+            $query->whereHas('internshipRequests', fn (Builder $ir) => $ir->whereNotNull('company_linkedin')->where('company_linkedin', '!=', ''));
+        }
+
         return $query;
     }
 
@@ -495,9 +704,6 @@ class SuperAdminController extends Controller
             case 'name':
             case 'studentName':
                 $query->orderBy('users.name', $sortDir);
-                break;
-            case 'department':
-                $query->orderBy('users.department', $sortDir);
                 break;
             case 'roll_no':
             case 'rollNo':
@@ -560,7 +766,6 @@ class SuperAdminController extends Controller
             'rollNo' => $profile?->roll_no ?? '—',
             'studentName' => $student->name,
             'email' => $student->email,
-            'department' => $student->department,
             'batch' => $profile?->batch ?? '2026',
             'semester' => $profile?->semester ?? '',
             'division' => $profile?->division ?? 'A',
@@ -593,85 +798,12 @@ class SuperAdminController extends Controller
 
     private function buildOverviewPayload(): array
     {
-        $students = User::with(['studentProfile', 'internshipRequests', 'studentAssignments'])
-            ->where('role', User::ROLE_STUDENT)
-            ->get();
-
         $projectsCollection = Project::with(['student.studentProfile', 'guide', 'company', 'internshipRequest', 'technologies', 'studentProjects'])
             ->orderByDesc('id')
             ->get();
 
-        $requestsCollection = InternshipRequest::with(['student.studentProfile', 'project'])
-            ->orderByDesc('submitted_at')
-            ->orderByDesc('id')
-            ->get();
-
-        $guides = User::with('guideProfile')
-            ->where('role', User::ROLE_GUIDE)
-            ->orderBy('name')
-            ->get()
-            ->map->toFrontendArray()
-            ->values();
-
-        $totalStudents = $students->count();
-        $placedStudents = $students->filter(function (User $s) {
-            return $s->studentAssignments->isNotEmpty()
-                || $s->internshipRequests->contains('status', InternshipRequest::STATUS_APPROVED);
-        })->count();
-        $notPlacedStudents = max(0, $totalStudents - $placedStudents);
-        $ongoingInternships = StudentProject::where('status', StudentProject::STATUS_ACTIVE)->count();
-        $completedInternships = StudentProject::where('status', StudentProject::STATUS_COMPLETED)->count();
-        $totalCompanies = Company::count();
-        $totalProjects = $projectsCollection->count();
-        $totalAssignedGuides = StudentProject::distinct('guide_id')->count('guide_id');
-
-        $departments = $students->pluck('department')
-            ->merge($projectsCollection->pluck('student.department'))
-            ->filter()
-            ->unique()
-            ->sort()
-            ->values();
-
-        $allocatedStudentIdsByDept = StudentProject::with('student')
-            ->get()
-            ->groupBy(fn (StudentProject $sp) => $sp->student?->department)
-            ->map(fn ($group) => $group->pluck('student_id')->unique()->count());
-
-        $pendingStudentsByDept = $requestsCollection
-            ->where('status', InternshipRequest::STATUS_PENDING)
-            ->groupBy(fn (InternshipRequest $r) => $r->student?->department)
-            ->map(fn ($group) => $group->pluck('student_id')->unique()->count());
-
-        $departmentStats = $departments->map(function (string $dept) use ($students, $allocatedStudentIdsByDept, $pendingStudentsByDept) {
-            $eligible = $students->where('department', $dept)->count();
-            $allocated = (int) ($allocatedStudentIdsByDept[$dept] ?? 0);
-            $pending = (int) ($pendingStudentsByDept[$dept] ?? 0);
-            $remaining = max(0, $eligible - $allocated);
-
-            return [
-                'department' => $dept,
-                'eligible' => $eligible,
-                'allocated' => $allocated,
-                'pending' => $pending,
-                'remaining' => $remaining,
-            ];
-        })->values();
-
         return [
-            'summary' => [
-                'totalStudents' => $totalStudents,
-                'placedStudents' => $placedStudents,
-                'notPlacedStudents' => $notPlacedStudents,
-                'ongoingInternships' => $ongoingInternships,
-                'completedInternships' => $completedInternships,
-                'totalCompanies' => $totalCompanies,
-                'totalProjects' => $totalProjects,
-                'totalAssignedGuides' => $totalAssignedGuides,
-            ],
-            'departmentStats' => $departmentStats,
             'projects' => $projectsCollection->map->toFrontendArray()->values(),
-            'requests' => $requestsCollection->map->toFrontendArray()->values(),
-            'guides' => $guides,
         ];
     }
 }

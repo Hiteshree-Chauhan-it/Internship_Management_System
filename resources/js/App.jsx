@@ -28,6 +28,7 @@ import GuideAttendance from './pages/guide/Attendance';
 
 import HodDashboard from './pages/hod/Dashboard';
 import HodAllocations from './pages/hod/Allocations';
+import HodAddStudents from './pages/hod/AddStudents';
 
 function RootRedirect() {
   const { user } = useAuth();
@@ -187,6 +188,14 @@ export default function App() {
             element={
               <ProtectedRoute allowedRoles={['hod']}>
                 <HodAllocations />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/hod/add-students"
+            element={
+              <ProtectedRoute allowedRoles={['hod']}>
+                <HodAddStudents />
               </ProtectedRoute>
             }
           />

@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import Layout from '../../components/Layout';
 import StatusBadge from '../../components/StatusBadge';
-import Modal from '../../components/Modal';
 import { Button, Input, Select, Textarea } from '../../components/FormFields';
 import { api } from '../../api';
 
@@ -34,11 +33,6 @@ export default function AdminRequestDetail() {
   const [projectTitle, setProjectTitle] = useState('');
   const [message, setMessage] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
-
-  // Offer letter PDF preview modal
-  const [offerPreviewOpen, setOfferPreviewOpen] = useState(false);
-  const [offerPreviewUrl, setOfferPreviewUrl] = useState('');
-  const [offerPreviewLoading, setOfferPreviewLoading] = useState(false);
 
   const loadData = async () => {
     setLoading(true);
@@ -69,11 +63,6 @@ export default function AdminRequestDetail() {
 
   useEffect(() => {
     loadData();
-    return () => {
-      if (offerPreviewUrl) {
-        URL.revokeObjectURL(offerPreviewUrl);
-      }
-    };
   }, [id]);
 
   const handleReview = async (status) => {
@@ -154,20 +143,18 @@ export default function AdminRequestDetail() {
   const handleOpenOfferPreview = async () => {
     if (!request?.hasOfferLetter) return;
     setErrorMsg('');
-    setOfferPreviewOpen(true);
-    setOfferPreviewLoading(true);
-    if (offerPreviewUrl) {
-      URL.revokeObjectURL(offerPreviewUrl);
-      setOfferPreviewUrl('');
-    }
+    const newTab = window.open('', '_blank');
     try {
       const url = await api.fetchOfferLetterBlobUrl(request.id, true);
-      setOfferPreviewUrl(url);
+      if (newTab) {
+        newTab.location.href = url;
+      } else {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (err) {
+      if (newTab) newTab.close();
       setErrorMsg(err.message || 'Could not load offer letter preview.');
-      setOfferPreviewOpen(false);
-    } finally {
-      setOfferPreviewLoading(false);
     }
   };
 
@@ -184,14 +171,6 @@ export default function AdminRequestDetail() {
     } catch (err) {
       setErrorMsg(err.message || 'Could not download offer letter.');
     }
-  };
-
-  const closeOfferPreview = () => {
-    if (offerPreviewUrl) {
-      URL.revokeObjectURL(offerPreviewUrl);
-      setOfferPreviewUrl('');
-    }
-    setOfferPreviewOpen(false);
   };
 
   if (loading) {
@@ -462,7 +441,7 @@ export default function AdminRequestDetail() {
                     { value: '', label: 'Create New Project (Generate New Project ID)' },
                     ...existingProjects.map((p) => ({
                       value: p.id,
-                      label: `Assign Existing: ${p.id} — ${p.title} (${p.guideName})`,
+                      label: `${p.id} • ${p.companyName || 'In-House'} • ${p.title} (Guide: ${p.guideName})`,
                     })),
                   ]}
                 />
@@ -503,40 +482,6 @@ export default function AdminRequestDetail() {
           </div>
         </div>
       </div>
-
-      {/* Offer Letter PDF Preview Modal */}
-      <Modal
-        isOpen={offerPreviewOpen}
-        onClose={closeOfferPreview}
-        title={`Offer Letter — ${request.offerLetterName || request.offerLetterRef || ''}`}
-      >
-        <div className="space-y-4">
-          {offerPreviewLoading ? (
-            <div className="p-8 text-center text-sm text-slate-500">
-              Loading offer letter PDF...
-            </div>
-          ) : offerPreviewUrl ? (
-            <iframe
-              src={offerPreviewUrl}
-              title="Offer Letter PDF"
-              className="w-full h-96 rounded-lg border border-slate-200"
-            />
-          ) : (
-            <p className="text-sm text-slate-500 text-center py-6">
-              Unable to preview offer letter.
-            </p>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={closeOfferPreview}>
-              Close
-            </Button>
-            <Button onClick={handleDownloadOfferLetter}>
-              <Download className="w-4 h-4" />
-              <span>Download PDF</span>
-            </Button>
-          </div>
-        </div>
-      </Modal>
     </Layout>
   );
 }

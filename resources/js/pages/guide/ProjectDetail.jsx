@@ -256,6 +256,11 @@ export default function GuideProjectDetail() {
           <p className="text-xs text-slate-500">
             {row.hoursWorked} hrs • <span className="font-medium">{row.attachmentName}</span>
           </p>
+          {row.status === 'submitted' && (row.revisionNumber || 1) > 1 && (
+            <p className="text-xs font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded px-2 py-1">
+              Revision updated (Rev {row.revisionNumber}) — kindly re-evaluate it.
+            </p>
+          )}
           {row.status === 'revision_required' && row.revisionReason && (
             <p className="text-xs text-rose-600 line-clamp-2">
               Revision: {row.revisionReason}

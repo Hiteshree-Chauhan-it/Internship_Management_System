@@ -17,6 +17,7 @@ import {
     CalendarCheck2,
     UserCircle,
     UserPlus,
+    UserCheck,
     Building2,
     ListChecks,
 } from 'lucide-react';
@@ -51,6 +52,7 @@ const NAV_BY_ROLE = {
         { label: 'Allocation Reports', to: '/hod/allocations', icon: FileSpreadsheet },
         { label: 'Company Partners', to: '/hod/company-partners', icon: Building2 },
         { label: 'Add Students', to: '/hod/add-students', icon: UserPlus },
+        { label: 'Add Guide', to: '/hod/add-guides', icon: UserCheck },
         { label: 'Notifications', to: '/notifications', icon: Bell },
     ],
 };

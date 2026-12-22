@@ -30,6 +30,7 @@ const GuideAttendance = lazy(() => import('./pages/guide/Attendance'));
 const HodDashboard = lazy(() => import('./pages/hod/Dashboard'));
 const HodAllocations = lazy(() => import('./pages/hod/Allocations'));
 const HodAddStudents = lazy(() => import('./pages/hod/AddStudents'));
+const HodAddGuides = lazy(() => import('./pages/hod/AddGuides'));
 const CompanyPartners = lazy(() => import('./pages/CompanyPartners'));
 
 function PageLoader() {
@@ -226,6 +227,14 @@ export default function App() {
               element={
                 <ProtectedRoute allowedRoles={['hod']}>
                   <HodAddStudents />
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/hod/add-guides"
+              element={
+                <ProtectedRoute allowedRoles={['hod']}>
+                  <HodAddGuides />
                 </ProtectedRoute>
               }
             />

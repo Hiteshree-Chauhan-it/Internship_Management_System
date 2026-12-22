@@ -150,26 +150,45 @@ class StudentReportController extends Controller
 
             $revisionNumber = $previousSubmission ? ((int) $previousSubmission->revision_number + 1) : 1;
 
-            $created = Submission::create([
-                'project_id' => $project->id,
-                'student_project_id' => $studentProject?->id,
-                'student_id' => $user->id,
-                'weekly_task_id' => $weeklyTask?->id,
-                'week_number' => (int) $validated['week_number'],
-                'task_title' => $taskTitle,
-                'summary' => trim($validated['summary']),
-                'hours_worked' => (int) $validated['hours_worked'],
-                'challenges' => $validated['challenges'] ? trim($validated['challenges']) : null,
-                'work_mode' => $validated['work_mode'],
-                'attachment_name' => $fileMeta['attachment_name'],
-                'attachment_path' => $fileMeta['attachment_path'],
-                'file_type' => $fileMeta['file_type'],
-                'file_size' => $fileMeta['file_size'],
-                'submitted_at' => now(),
-                'status' => Submission::STATUS_SUBMITTED,
-                'revision_number' => $revisionNumber,
-                'parent_submission_id' => $previousSubmission?->id,
-            ]);
+            if ($previousSubmission && $previousSubmission->status === Submission::STATUS_REVISION_REQUIRED) {
+                $previousSubmission->update([
+                    'weekly_task_id' => $weeklyTask?->id ?? $previousSubmission->weekly_task_id,
+                    'task_title' => $taskTitle,
+                    'summary' => trim($validated['summary']),
+                    'hours_worked' => (int) $validated['hours_worked'],
+                    'challenges' => $validated['challenges'] ? trim($validated['challenges']) : null,
+                    'work_mode' => $validated['work_mode'],
+                    'attachment_name' => $fileMeta['attachment_name'],
+                    'attachment_path' => $fileMeta['attachment_path'],
+                    'file_type' => $fileMeta['file_type'],
+                    'file_size' => $fileMeta['file_size'],
+                    'submitted_at' => now(),
+                    'status' => Submission::STATUS_SUBMITTED,
+                    'revision_number' => $revisionNumber,
+                ]);
+                $created = $previousSubmission->fresh();
+            } else {
+                $created = Submission::create([
+                    'project_id' => $project->id,
+                    'student_project_id' => $studentProject?->id,
+                    'student_id' => $user->id,
+                    'weekly_task_id' => $weeklyTask?->id,
+                    'week_number' => (int) $validated['week_number'],
+                    'task_title' => $taskTitle,
+                    'summary' => trim($validated['summary']),
+                    'hours_worked' => (int) $validated['hours_worked'],
+                    'challenges' => $validated['challenges'] ? trim($validated['challenges']) : null,
+                    'work_mode' => $validated['work_mode'],
+                    'attachment_name' => $fileMeta['attachment_name'],
+                    'attachment_path' => $fileMeta['attachment_path'],
+                    'file_type' => $fileMeta['file_type'],
+                    'file_size' => $fileMeta['file_size'],
+                    'submitted_at' => now(),
+                    'status' => Submission::STATUS_SUBMITTED,
+                    'revision_number' => $revisionNumber,
+                    'parent_submission_id' => $previousSubmission?->id,
+                ]);
+            }
 
             $notifTitle = $revisionNumber > 1
                 ? "Revised Week {$created->week_number} Report Submitted"

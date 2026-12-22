@@ -86,9 +86,11 @@ class GuideController extends Controller
 
         $submissions = Submission::with(['project', 'student', 'evaluation', 'revisionRequester'])
             ->where('project_id', $project->id)
+            ->orderByDesc('revision_number')
             ->orderByDesc('submitted_at')
             ->orderByDesc('id')
             ->get()
+            ->unique(fn (Submission $s) => $s->student_id.'-'.$s->week_number)
             ->map->toFrontendArray()
             ->values();
 

@@ -7,6 +7,7 @@ use App\Http\Controllers\AdminTaskController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CompanyPartnerController;
 use App\Http\Controllers\GuideController;
+use App\Http\Controllers\HodGuideImportController;
 use App\Http\Controllers\HodStudentImportController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\StudentReportController;
@@ -112,5 +113,11 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/template', [HodStudentImportController::class, 'sampleTemplate']);
         Route::post('/preview', [HodStudentImportController::class, 'preview']);
         Route::post('/commit', [HodStudentImportController::class, 'commit']);
+    });
+
+    Route::middleware('role:hod')->prefix('hod/guides-import')->group(function () {
+        Route::get('/template', [HodGuideImportController::class, 'sampleTemplate']);
+        Route::post('/preview', [HodGuideImportController::class, 'preview']);
+        Route::post('/commit', [HodGuideImportController::class, 'commit']);
     });
 });

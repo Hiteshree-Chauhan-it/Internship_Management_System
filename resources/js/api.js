@@ -599,6 +599,41 @@ export const api = {
     });
   },
 
+  async downloadGuideImportTemplate(format = 'csv') {
+    const token = getAuthToken();
+    const res = await fetch(`${API_BASE}/hod/guides-import/template?format=${format}`, {
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    if (!res.ok) {
+      throw new Error('Could not download sample template.');
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = format === 'xlsx' ? 'guide_import_template.xlsx' : 'guide_import_template.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+
+  async previewGuideImport(file) {
+    const formData = new FormData();
+    formData.append('file', file);
+    return request('/hod/guides-import/preview', {
+      method: 'POST',
+      body: formData,
+    });
+  },
+
+  async commitGuideImport(rows) {
+    return request('/hod/guides-import/commit', {
+      method: 'POST',
+      body: JSON.stringify({ rows }),
+    });
+  },
+
   async exportHodAllocationsCsv(filters = {}) {
     const params = new URLSearchParams();
     if (filters.department && filters.department !== 'all') {

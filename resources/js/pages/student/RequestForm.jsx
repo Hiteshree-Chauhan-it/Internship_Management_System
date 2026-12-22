@@ -149,6 +149,39 @@ export default function StudentRequestForm() {
     };
   }, [form.companyName, form.internshipType]);
 
+  const makePasteOnlyHandlers = (fieldName) => ({
+    onKeyDown: (e) => {
+      const isModifier = e.ctrlKey || e.metaKey;
+      const allowedControlKeys = ['Tab', 'Escape', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'Shift', 'Control', 'Meta', 'Alt'];
+      if (allowedControlKeys.includes(e.key)) {
+        return;
+      }
+      if (isModifier && ['v', 'c', 'a', 'x'].includes(e.key.toLowerCase())) {
+        return;
+      }
+      e.preventDefault();
+    },
+    onBeforeInput: (e) => {
+      if (e.nativeEvent?.inputType !== 'insertFromPaste') {
+        e.preventDefault();
+      }
+    },
+    onPaste: (e) => {
+      e.preventDefault();
+      const pasted = (e.clipboardData?.getData('text') || '').trim();
+      setForm((prev) => ({
+        ...prev,
+        [fieldName]: pasted,
+        ...(fieldName === 'companyName' ? { companyId: '' } : {}),
+      }));
+      if (errors[fieldName]) {
+        setErrors((prev) => ({ ...prev, [fieldName]: '' }));
+      }
+    },
+    onDrop: (e) => e.preventDefault(),
+    onChange: () => {},
+  });
+
   const handleTypeChange = (type) => {
     setForm((prev) => ({
       ...prev,
@@ -559,81 +592,56 @@ export default function StudentRequestForm() {
               </>
             ) : (
               <>
-                {/* Company Autocomplete Input */}
-                <div className="relative">
-                  <Input
-                    label="Company Name"
-                    name="companyName"
-                    value={form.companyName}
-                    onChange={(e) => {
-                      handleChange(e);
-                      setShowSuggestions(true);
-                    }}
-                    onFocus={() => setShowSuggestions(true)}
-                    onBlur={() => setTimeout(() => setShowSuggestions(false), 180)}
-                    placeholder="Enter full company name (e.g., Indian Space Research Organisation (ISRO))"
-                    helperText={
-                      form.companyId
-                        ? 'Standardized registered company selected.'
-                        : 'Use official full company name or select a registered suggestion.'
-                    }
-                    error={errors.companyName}
-                    autoComplete="off"
-                    required
-                  />
-                  {showSuggestions && companySuggestions.length > 0 && (
-                    <div className="absolute z-20 mt-1 w-full bg-white rounded-lg border border-slate-200 shadow-lg max-h-52 overflow-y-auto divide-y divide-slate-100">
-                      {companySuggestions.map((comp) => (
-                        <button
-                          key={comp.id}
-                          type="button"
-                          onMouseDown={(e) => {
-                            e.preventDefault();
-                            handleSelectCompany(comp);
-                          }}
-                          className="w-full px-3 py-2 text-left hover:bg-indigo-50/60 transition-colors cursor-pointer"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-sm font-medium text-slate-900">{comp.name}</span>
-                            <span className="text-[11px] text-indigo-600 font-medium">Registered</span>
-                          </div>
-                          <p className="text-xs text-slate-500">
-                            {comp.location} {comp.industry ? `• ${comp.industry}` : ''}
-                          </p>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
+                <Input
+                  label="Company Name"
+                  name="companyName"
+                  value={form.companyName}
+                  placeholder="Paste official company name (Ctrl+V or Right-click → Paste)"
+                  helperText="Copy-paste only (manual typing & autofill disabled)."
+                  error={errors.companyName}
+                  autoComplete="new-password"
+                  spellCheck={false}
+                  required
+                  {...makePasteOnlyHandlers('companyName')}
+                />
 
                 <Input
                   label="Company Location"
                   name="location"
                   value={form.location}
-                  onChange={handleChange}
-                  placeholder="e.g., Pune, MH"
+                  placeholder="Paste company location (e.g., Pune, MH)"
+                  helperText="Copy-paste only (manual typing disabled)."
                   error={errors.location}
+                  autoComplete="new-password"
+                  spellCheck={false}
                   required
+                  {...makePasteOnlyHandlers('location')}
                 />
                 <Input
                   label="Company Website URL"
                   name="companyWebsite"
                   type="url"
                   value={form.companyWebsite}
-                  onChange={handleChange}
-                  placeholder="https://www.company.com"
+                  placeholder="Paste https://www.company.com"
+                  helperText="Copy-paste only (manual typing disabled)."
                   error={errors.companyWebsite}
+                  autoComplete="new-password"
+                  spellCheck={false}
                   required
+                  {...makePasteOnlyHandlers('companyWebsite')}
                 />
                 <Input
                   label="Company LinkedIn URL"
                   name="companyLinkedin"
                   type="url"
                   value={form.companyLinkedin}
-                  onChange={handleChange}
-                  placeholder="https://www.linkedin.com/company/company-name"
+                  placeholder="Paste https://www.linkedin.com/company/company-name"
+                  helperText="Copy-paste only (manual typing disabled)."
                   error={errors.companyLinkedin}
+                  autoComplete="new-password"
+                  spellCheck={false}
                   required
+                  {...makePasteOnlyHandlers('companyLinkedin')}
                 />
               </>
             )}

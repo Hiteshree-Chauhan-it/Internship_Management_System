@@ -42,11 +42,13 @@ class AdminRequestController extends Controller
             ->map->toFrontendArray()
             ->values();
 
-        $students = User::with('studentProfile')
+        $minRequired = (int) config('internship.min_weekly_reports', 5);
+
+        $students = User::with(['studentProfile', 'submissions', 'assessmentAttendances'])
             ->where('role', User::ROLE_STUDENT)
             ->orderBy('name')
             ->get()
-            ->map->toFrontendArray()
+            ->map(fn (User $student) => AdminRecordController::formatStudentRecord($student, $minRequired))
             ->values();
 
         $guides = User::with('guideProfile')

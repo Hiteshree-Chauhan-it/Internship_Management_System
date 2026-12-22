@@ -10,7 +10,6 @@ import {
     X,
     FolderKanban,
     Users,
-    CheckSquare,
     FileCheck2,
     GraduationCap,
     BarChart3,
@@ -18,6 +17,8 @@ import {
     CalendarCheck2,
     UserCircle,
     UserPlus,
+    Building2,
+    ListChecks,
 } from 'lucide-react';
 import { useAuth } from '../AuthContext';
 import { api } from '../api';
@@ -35,18 +36,20 @@ const NAV_BY_ROLE = {
         { label: 'Dashboard', to: '/admin/dashboard', icon: LayoutDashboard },
         { label: 'Internship Requests', to: '/admin/requests', icon: FileCheck2 },
         { label: 'Projects & Guides', to: '/admin/projects', icon: FolderKanban },
+        { label: 'Company Partners', to: '/admin/company-partners', icon: Building2 },
         { label: 'Student & Guide Records', to: '/admin/records', icon: Users },
-        { label: 'Weekly Tasks', to: '/admin/tasks', icon: CheckSquare },
         { label: 'Notifications', to: '/notifications', icon: Bell },
     ],
     guide: [
         { label: 'Assigned Projects', to: '/guide/projects', icon: FolderKanban },
+        { label: 'Weekly Tasks', to: '/guide/weekly-tasks', icon: ListChecks },
         { label: 'Attendance', to: '/guide/attendance', icon: CalendarCheck2 },
         { label: 'Notifications', to: '/notifications', icon: Bell },
     ],
     hod: [
         { label: 'HOD Dashboard', to: '/hod/dashboard', icon: BarChart3 },
         { label: 'Allocation Reports', to: '/hod/allocations', icon: FileSpreadsheet },
+        { label: 'Company Partners', to: '/hod/company-partners', icon: Building2 },
         { label: 'Add Students', to: '/hod/add-students', icon: UserPlus },
         { label: 'Notifications', to: '/notifications', icon: Bell },
     ],

@@ -850,7 +850,7 @@ export default function HodAllocations() {
                     >
                       <div>
                         <p className="font-semibold text-slate-800">
-                          Week {s.weekNumber}: {s.taskTitle}
+                          Week {s.weekNumber}
                         </p>
                         <p className="text-slate-500">{s.attachmentName}</p>
                       </div>

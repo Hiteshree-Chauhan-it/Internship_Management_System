@@ -71,20 +71,23 @@ class StudentProject extends Model
 
     public function completedWeeksCount(): int
     {
-        return $this->submissions()
-            ->distinct('week_number')
-            ->count('week_number');
+        $this->loadMissing('submissions');
+
+        return $this->submissions
+            ->pluck('week_number')
+            ->unique()
+            ->count();
     }
 
     public function computeWorkMode(): ?string
     {
-        $submissions = $this->submissions()->orderBy('id')->get();
-        if ($submissions->isEmpty()) {
+        $this->loadMissing('submissions');
+        if ($this->submissions->isEmpty()) {
             return null;
         }
 
         $latestByWeek = [];
-        foreach ($submissions as $sub) {
+        foreach ($this->submissions->sortBy('id') as $sub) {
             $latestByWeek[(int) $sub->week_number] = $sub->work_mode ?? Submission::WORK_MODE_ONLINE;
         }
 
@@ -98,7 +101,7 @@ class StudentProject extends Model
 
     public function toFrontendArray(): array
     {
-        $this->loadMissing(['student.studentProfile', 'project.company', 'guide', 'internshipRequest']);
+        $this->loadMissing(['student.studentProfile', 'project.company', 'guide', 'internshipRequest', 'submissions']);
         $completedWeeks = $this->completedWeeksCount();
         $minRequired = (int) config('internship.min_weekly_reports', 5);
 
@@ -112,6 +115,8 @@ class StudentProject extends Model
             'projectId' => $this->project?->project_code ?? '',
             'projectNumericId' => $this->project_id,
             'projectTitle' => $this->project?->title ?? '',
+            'companyName' => $this->project?->company?->name ?? $this->internshipRequest?->company_name ?? ($this->internshipRequest?->internship_type === InternshipRequest::TYPE_INHOUSE ? 'In-House (College)' : ''),
+            'companyWebsite' => $this->project?->company?->website ?? $this->internshipRequest?->company_website ?? '',
             'guideId' => $this->guide_id,
             'guideName' => $this->guide?->name ?? '',
             'startDate' => $this->start_date?->format('Y-m-d') ?? $this->internshipRequest?->start_date?->format('Y-m-d') ?? '',

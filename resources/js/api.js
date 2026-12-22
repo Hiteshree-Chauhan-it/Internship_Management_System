@@ -289,25 +289,9 @@ export const api = {
     return URL.createObjectURL(blob);
   },
 
-  // Admin
+  // Admin (single combined request for fast loading on shared hosting)
   async getAdminOverview() {
-    const [reqRes, projRes, compRes, studRes, guideRes, taskRes] = await Promise.all([
-      request('/admin/requests'),
-      request('/admin/projects'),
-      request('/admin/companies'),
-      request('/admin/students'),
-      request('/admin/guides'),
-      request('/admin/tasks'),
-    ]);
-
-    return {
-      requests: reqRes.requests || [],
-      projects: projRes.projects || [],
-      companies: compRes.companies || [],
-      students: studRes.students || [],
-      guides: guideRes.guides || [],
-      tasks: taskRes.tasks || [],
-    };
+    return request('/admin/dashboard');
   },
 
   async getRequestById(id) {
@@ -445,6 +429,15 @@ export const api = {
     return data.submission;
   },
 
+  async getGuideWeeklyTasks(filters = {}) {
+    const params = new URLSearchParams();
+    Object.entries(filters).forEach(([k, v]) => {
+      if (v && v !== 'all') params.set(k, String(v));
+    });
+    const qs = params.toString();
+    return request(`/guide/weekly-tasks${qs ? `?${qs}` : ''}`);
+  },
+
   async getGuideAttendances(filters = {}) {
     const params = new URLSearchParams();
     Object.entries(filters).forEach(([k, v]) => {
@@ -452,6 +445,47 @@ export const api = {
     });
     const qs = params.toString();
     return request(`/guide/attendances${qs ? `?${qs}` : ''}`);
+  },
+
+  async recordGuideBulkAttendance(payload) {
+    return request('/guide/attendances/bulk', {
+      method: 'POST',
+      body: JSON.stringify({
+        project_id: payload.projectId,
+        week_number: Number(payload.weekNumber),
+        assessment_date: payload.assessmentDate,
+        records: (payload.records || []).map((r) => ({
+          student_project_id: Number(r.studentProjectId),
+          attendance_type: r.attendanceType,
+          remarks: r.remarks || '',
+        })),
+      }),
+    });
+  },
+
+  async getCompanyPartners(search = '') {
+    const qs = search ? `?search=${encodeURIComponent(search)}` : '';
+    return request(`/company-partners${qs}`);
+  },
+
+  async downloadCompanyPartnersPdf(search = '') {
+    const qs = search ? `?search=${encodeURIComponent(search)}` : '';
+    const token = getAuthToken();
+    const res = await fetch(`${API_BASE}/company-partners/export-pdf${qs}`, {
+      headers: {
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+    });
+    if (!res.ok) {
+      throw new Error('Could not download Company Partners PDF.');
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'company_partners_list.pdf';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
 
   async recordGuideAttendance(payload) {

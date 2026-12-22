@@ -28,25 +28,29 @@ class GuideController extends Controller
     public function projects(Request $request): JsonResponse
     {
         $guide = $request->user();
+        $this->ensureStudentProjectsSynced($guide->id);
 
-        $projects = Project::with(['student.studentProfile', 'guide', 'company', 'internshipRequest'])
+        $projects = Project::with(['student.studentProfile', 'guide', 'company', 'internshipRequest', 'submissions', 'studentProjects.student.studentProfile'])
             ->where('guide_id', $guide->id)
             ->orderByDesc('id')
             ->get();
 
         $projectIds = $projects->pluck('id');
 
-        $submissions = Submission::with(['project', 'student', 'evaluation'])
-            ->whereIn('project_id', $projectIds)
+        $submissions = Submission::with(['project', 'student', 'evaluation', 'revisionRequester'])
+            ->where(function ($q) use ($projectIds, $guide) {
+                $q->whereIn('project_id', $projectIds)
+                    ->orWhereHas('studentProject', fn ($sp) => $sp->where('guide_id', $guide->id));
+            })
             ->orderByDesc('submitted_at')
             ->orderByDesc('id')
             ->get()
             ->map->toFrontendArray()
             ->values();
 
-        $studentProjects = StudentProject::with(['student.studentProfile', 'project.company', 'guide', 'internshipRequest'])
+        $studentProjects = StudentProject::with(['student.studentProfile', 'project.company', 'guide', 'internshipRequest', 'submissions'])
             ->where('guide_id', $guide->id)
-            ->orderByDesc('id')
+            ->orderBy('id')
             ->get()
             ->map->toFrontendArray()
             ->values();
@@ -324,13 +328,118 @@ class GuideController extends Controller
         ], 201);
     }
 
+    public function weeklyTasks(Request $request, WeeklyAssignmentGenerator $generator): JsonResponse
+    {
+        $guide = $request->user();
+        $this->ensureStudentProjectsSynced($guide->id);
+
+        $studentProjects = StudentProject::with(['student.studentProfile', 'project', 'internshipRequest'])
+            ->where('guide_id', $guide->id)
+            ->orderBy('id')
+            ->get();
+
+        foreach ($studentProjects as $sp) {
+            if (! $sp->weeklyTasks()->exists()) {
+                $generator->generateForStudentProject($sp);
+            }
+        }
+
+        $spIds = $studentProjects->pluck('id');
+        $projectIds = $studentProjects->pluck('project_id')->unique()->values();
+
+        $tasksQuery = WeeklyTask::with(['project', 'student.studentProfile', 'studentProject'])
+            ->whereIn('student_project_id', $spIds);
+
+        if ($request->filled('student_id') && $request->query('student_id') !== 'all') {
+            $tasksQuery->where('student_id', (int) $request->query('student_id'));
+        }
+        if ($request->filled('project_id') && $request->query('project_id') !== 'all') {
+            $proj = $this->resolveProject((string) $request->query('project_id'));
+            if ($proj) {
+                $tasksQuery->where('project_id', $proj->id);
+            }
+        }
+        if ($request->filled('week_number') && $request->query('week_number') !== 'all') {
+            $tasksQuery->where('week_number', (int) $request->query('week_number'));
+        }
+
+        $tasks = $tasksQuery
+            ->orderBy('week_number')
+            ->orderBy('student_id')
+            ->get();
+
+        $submissions = Submission::with(['project', 'student', 'evaluation', 'revisionRequester'])
+            ->where(function ($q) use ($spIds, $projectIds) {
+                $q->whereIn('student_project_id', $spIds)
+                    ->orWhereIn('project_id', $projectIds);
+            })
+            ->orderByDesc('revision_number')
+            ->orderByDesc('id')
+            ->get();
+
+        $statusFilter = $request->filled('submission_status') && $request->query('submission_status') !== 'all'
+            ? strtolower((string) $request->query('submission_status'))
+            : null;
+
+        $rows = $tasks->map(function (WeeklyTask $task) use ($submissions) {
+            $latestSub = $submissions->first(function (Submission $s) use ($task) {
+                $matchesSp = $s->student_project_id && (int) $s->student_project_id === (int) $task->student_project_id;
+                $matchesStudentProj = (int) $s->student_id === (int) $task->student_id
+                    && (int) $s->project_id === (int) $task->project_id;
+
+                return ($matchesSp || $matchesStudentProj)
+                    && (int) $s->week_number === (int) $task->week_number;
+            });
+
+            $subStatus = $latestSub ? $latestSub->status : 'pending';
+
+            return [
+                'id' => $task->id,
+                'studentProjectId' => $task->student_project_id,
+                'studentId' => $task->student_id,
+                'rollNo' => $task->student?->studentProfile?->roll_no ?? '—',
+                'studentName' => $task->student?->name ?? '',
+                'projectId' => $task->project?->project_code ?? '',
+                'projectTitle' => $task->project?->title ?? '',
+                'weekNumber' => (int) $task->week_number,
+                'description' => $task->description,
+                'assignedDate' => $task->assigned_date?->format('Y-m-d') ?? '',
+                'dueDate' => $task->due_date?->format('Y-m-d') ?? '',
+                'submissionStatus' => $subStatus,
+                'submission' => $latestSub?->toFrontendArray(),
+            ];
+        })->filter(function (array $row) use ($statusFilter) {
+            if (! $statusFilter) {
+                return true;
+            }
+            return $row['submissionStatus'] === $statusFilter;
+        })->values();
+
+        return response()->json([
+            'tasks' => $rows,
+            'students' => $studentProjects->map->toFrontendArray()->values(),
+            'projects' => Project::with(['submissions', 'studentProjects'])
+                ->where('guide_id', $guide->id)
+                ->orderBy('project_code')
+                ->get()
+                ->map->toFrontendArray()
+                ->values(),
+        ]);
+    }
+
     public function attendances(Request $request): JsonResponse
     {
         $guide = $request->user();
+        $this->ensureStudentProjectsSynced($guide->id);
 
         $assignedStudents = StudentProject::with(['student.studentProfile', 'project', 'guide'])
             ->where('guide_id', $guide->id)
             ->orderBy('id')
+            ->get();
+
+        $projects = Project::with(['student.studentProfile', 'guide', 'company', 'internshipRequest', 'studentProjects.student.studentProfile'])
+            ->where('guide_id', $guide->id)
+            ->orderBy('project_code')
             ->get();
 
         $query = AssessmentAttendance::with(['student.studentProfile', 'project', 'guide'])
@@ -363,6 +472,12 @@ class GuideController extends Controller
 
         $summaries = $assignedStudents->map(function (StudentProject $sp) use ($allGuideAttendances) {
             $records = $allGuideAttendances->where('student_project_id', $sp->id);
+            $total = $records->count();
+            $online = $records->where('attendance_type', AssessmentAttendance::TYPE_ONLINE)->count();
+            $offline = $records->where('attendance_type', AssessmentAttendance::TYPE_OFFLINE)->count();
+            $absent = $records->where('attendance_type', AssessmentAttendance::TYPE_ABSENT)->count();
+            $present = $online + $offline;
+
             return [
                 'studentProjectId' => $sp->id,
                 'studentId' => $sp->student_id,
@@ -370,17 +485,90 @@ class GuideController extends Controller
                 'rollNo' => $sp->student?->studentProfile?->roll_no ?? '',
                 'projectId' => $sp->project?->project_code ?? '',
                 'projectTitle' => $sp->project?->title ?? '',
-                'total' => $records->count(),
-                'online' => $records->where('attendance_type', AssessmentAttendance::TYPE_ONLINE)->count(),
-                'offline' => $records->where('attendance_type', AssessmentAttendance::TYPE_OFFLINE)->count(),
-                'absent' => $records->where('attendance_type', AssessmentAttendance::TYPE_ABSENT)->count(),
+                'total' => $total,
+                'online' => $online,
+                'offline' => $offline,
+                'absent' => $absent,
+                'attendanceRate' => $total > 0 ? round(($present / $total) * 100, 1) : 0,
             ];
         })->values();
 
         return response()->json([
             'attendances' => $attendances,
             'students' => $assignedStudents->map->toFrontendArray()->values(),
+            'projects' => $projects->map->toFrontendArray()->values(),
             'summaries' => $summaries,
+        ]);
+    }
+
+    public function recordBulkAttendance(Request $request): JsonResponse
+    {
+        $guide = $request->user();
+
+        $validated = $request->validate([
+            'project_id' => ['required', 'string'],
+            'week_number' => ['required', 'integer', 'min:1', 'max:52'],
+            'assessment_date' => ['required', 'date'],
+            'records' => ['required', 'array', 'min:1'],
+            'records.*.student_project_id' => ['required', 'integer', 'exists:student_projects,id'],
+            'records.*.attendance_type' => ['required', 'string', 'in:online,offline,absent'],
+            'records.*.remarks' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $project = $this->resolveProject($validated['project_id']);
+        if (! $project || (int) $project->guide_id !== (int) $guide->id) {
+            return response()->json([
+                'message' => 'You can only manage attendance for projects assigned to you.',
+            ], 403);
+        }
+
+        $saved = DB::transaction(function () use ($validated, $project, $guide) {
+            $results = [];
+            foreach ($validated['records'] as $entry) {
+                $sp = StudentProject::where('id', $entry['student_project_id'])
+                    ->where('project_id', $project->id)
+                    ->where('guide_id', $guide->id)
+                    ->first();
+
+                if (! $sp) {
+                    continue;
+                }
+
+                $weeklyTask = WeeklyTask::where('student_project_id', $sp->id)
+                    ->where('week_number', (int) $validated['week_number'])
+                    ->first();
+
+                $record = AssessmentAttendance::updateOrCreate(
+                    [
+                        'student_project_id' => $sp->id,
+                        'week_number' => (int) $validated['week_number'],
+                    ],
+                    [
+                        'student_id' => $sp->student_id,
+                        'project_id' => $sp->project_id,
+                        'weekly_task_id' => $weeklyTask?->id,
+                        'guide_id' => $guide->id,
+                        'attendance_type' => strtolower($entry['attendance_type']),
+                        'assessment_date' => $validated['assessment_date'],
+                        'remarks' => ! empty($entry['remarks']) ? trim($entry['remarks']) : null,
+                    ]
+                );
+
+                $results[] = $record->fresh(['student.studentProfile', 'project', 'guide'])->toFrontendArray();
+            }
+
+            ActivityLog::record(
+                $guide->id,
+                'attendance_recorded',
+                "Saved Week {$validated['week_number']} attendance for {$project->project_code} (" . count($results) . ' student(s)).'
+            );
+
+            return $results;
+        });
+
+        return response()->json([
+            'attendances' => $saved,
+            'message' => 'Attendance saved successfully.',
         ]);
     }
 
@@ -466,6 +654,40 @@ class GuideController extends Controller
             'generatedCount' => $totalCreated,
             'message' => "{$totalCreated} weekly assignment(s) generated.",
         ]);
+    }
+
+    private function ensureStudentProjectsSynced(int $guideId): void
+    {
+        $projects = Project::with('internshipRequest')
+            ->where('guide_id', $guideId)
+            ->get();
+
+        foreach ($projects as $project) {
+            if (! $project->student_id) {
+                continue;
+            }
+            $sp = StudentProject::where('project_id', $project->id)
+                ->where('student_id', $project->student_id)
+                ->first();
+            if (! $sp) {
+                $sp = StudentProject::create([
+                    'student_id' => $project->student_id,
+                    'project_id' => $project->id,
+                    'internship_request_id' => $project->internship_request_id,
+                    'guide_id' => $project->guide_id,
+                    'start_date' => $project->internshipRequest?->start_date,
+                    'end_date' => $project->internshipRequest?->end_date,
+                    'status' => $project->status ?? StudentProject::STATUS_ACTIVE,
+                    'allocated_at' => $project->allocated_at ?? $project->created_at,
+                ]);
+            }
+
+            // Ensure any older submissions for this student & project are linked to student_project_id
+            Submission::where('project_id', $project->id)
+                ->where('student_id', $project->student_id)
+                ->whereNull('student_project_id')
+                ->update(['student_project_id' => $sp->id]);
+        }
     }
 
     private function resolveProject(string $identifier): ?Project

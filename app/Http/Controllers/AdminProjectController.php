@@ -10,6 +10,7 @@ use App\Models\ProjectGuide;
 use App\Models\StudentProject;
 use App\Models\Technology;
 use App\Models\User;
+use App\Services\CompanyProjectMatchingService;
 use App\Services\WeeklyAssignmentGenerator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,7 +34,8 @@ class AdminProjectController extends Controller
     public function allocateGuide(
         Request $request,
         InternshipRequest $internshipRequest,
-        WeeklyAssignmentGenerator $generator
+        WeeklyAssignmentGenerator $generator,
+        CompanyProjectMatchingService $matchingService
     ): JsonResponse {
         $input = [
             'guide_id' => $request->input('guide_id', $request->input('guideId')),
@@ -62,13 +64,30 @@ class AdminProjectController extends Controller
 
         $admin = $request->user();
 
-        $result = DB::transaction(function () use ($internshipRequest, $guide, $admin, $validated, $generator) {
+        $result = DB::transaction(function () use ($internshipRequest, $guide, $admin, $validated, $generator, $matchingService) {
             $lockedRequest = InternshipRequest::whereKey($internshipRequest->id)->lockForUpdate()->first();
 
             $existingStudentAssignment = StudentProject::where('internship_request_id', $lockedRequest->id)->lockForUpdate()->first();
             $existingProject = Project::where('internship_request_id', $lockedRequest->id)->lockForUpdate()->first();
             if ($existingProject || $existingStudentAssignment) {
                 return ['conflict' => true];
+            }
+
+            // Ensure centralized canonical Company record exists on approval + allocation (never on pending/rejected)
+            if ($lockedRequest->internship_type !== InternshipRequest::TYPE_INHOUSE && ! empty($lockedRequest->company_name)) {
+                $canonicalCompany = $matchingService->findOrCreateCanonicalCompany(
+                    $lockedRequest->company_id,
+                    $lockedRequest->company_name,
+                    $lockedRequest->location,
+                    $lockedRequest->company_website,
+                    $lockedRequest->company_linkedin
+                );
+                if ($lockedRequest->company_id !== $canonicalCompany->id || $lockedRequest->company_name !== $canonicalCompany->name) {
+                    $lockedRequest->update([
+                        'company_id' => $canonicalCompany->id,
+                        'company_name' => $canonicalCompany->name,
+                    ]);
+                }
             }
 
             $sharedProject = null;

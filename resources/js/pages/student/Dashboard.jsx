@@ -268,7 +268,6 @@ export default function StudentDashboard() {
                         </span>
                       )}
                     </div>
-                    <p className="text-base font-semibold text-slate-900">{currentWeek.taskTitle}</p>
                     <p className="text-xs text-slate-600 line-clamp-2">{currentWeek.taskDescription}</p>
                     <p className="text-xs text-slate-500 flex items-center gap-1 pt-0.5">
                       <Calendar className="w-3.5 h-3.5 text-slate-400" />
@@ -322,7 +321,6 @@ export default function StudentDashboard() {
                           </span>
                           <StatusBadge status={item.status} />
                         </div>
-                        <p className="text-sm font-semibold text-slate-900">{item.title}</p>
                         <p className="text-xs text-slate-600 line-clamp-2">{item.description}</p>
                       </div>
                       <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between text-xs">

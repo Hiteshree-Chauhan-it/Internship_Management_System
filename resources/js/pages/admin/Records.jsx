@@ -60,8 +60,6 @@ export default function AdminRecords() {
         </div>
       ),
     },
-    { key: 'department', label: 'Department' },
-    { key: 'cgpa', label: 'CGPA' },
     {
       key: 'progress',
       label: 'Weekly Reports',

@@ -61,12 +61,24 @@ class CompanyProjectMatchingService
             $candNorm = $candidate->normalized_name ?: Company::normalizeName($candidate->name);
             $candAcronym = Company::extractAcronym($candidate->name);
 
-            if ($normalized !== '' && $candNorm === $normalized) {
-                return $candidate->canonicalCompany ?? $candidate;
-            }
+            if (($normalized !== '' && $candNorm === $normalized)
+                || ($candAcronym !== '' && ($inputCompact === $candAcronym || $inputAcronym === $candAcronym))) {
+                $canonical = $candidate->canonicalCompany ?? $candidate;
+                $updates = [];
+                if (empty($canonical->website) && ! empty($website)) {
+                    $updates['website'] = trim($website);
+                }
+                if (empty($canonical->linkedin) && ! empty($linkedin)) {
+                    $updates['linkedin'] = trim($linkedin);
+                }
+                if (empty($canonical->location) && ! empty($location)) {
+                    $updates['location'] = trim($location);
+                }
+                if (! empty($updates)) {
+                    $canonical->update($updates);
+                }
 
-            if ($candAcronym !== '' && ($inputCompact === $candAcronym || $inputAcronym === $candAcronym)) {
-                return $candidate->canonicalCompany ?? $candidate;
+                return $canonical;
             }
         }
 

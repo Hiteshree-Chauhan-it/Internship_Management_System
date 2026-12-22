@@ -5,6 +5,7 @@ use App\Http\Controllers\AdminRecordController;
 use App\Http\Controllers\AdminRequestController;
 use App\Http\Controllers\AdminTaskController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CompanyPartnerController;
 use App\Http\Controllers\GuideController;
 use App\Http\Controllers\HodStudentImportController;
 use App\Http\Controllers\NotificationController;
@@ -32,6 +33,12 @@ Route::middleware('auth:sanctum')->group(function () {
     // Protected submission & offer letter download/preview
     Route::get('/submissions/{submission}/download', [StudentReportController::class, 'download']);
     Route::get('/requests/{internshipRequest}/offer-letter', [StudentRequestController::class, 'offerLetter']);
+
+    // Company Partners (Admin / T&P & HOD)
+    Route::middleware('role:admin,hod')->group(function () {
+        Route::get('/company-partners', [CompanyPartnerController::class, 'index']);
+        Route::get('/company-partners/export-pdf', [CompanyPartnerController::class, 'exportPdf']);
+    });
 
     // Student Routes
     Route::middleware('role:student')->prefix('student')->group(function () {
@@ -79,6 +86,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/dashboard', [GuideController::class, 'dashboard']);
         Route::get('/projects', [GuideController::class, 'projects']);
         Route::get('/projects/{id}', [GuideController::class, 'projectDetail']);
+        Route::get('/weekly-tasks', [GuideController::class, 'weeklyTasks']);
         Route::post('/projects/{id}/tasks', [GuideController::class, 'createProjectTask']);
         Route::post('/projects/{id}/generate-assignments', [GuideController::class, 'generateAssignments']);
         Route::get('/submissions', [GuideController::class, 'submissions']);
@@ -86,6 +94,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/submissions/{submission}/request-revision', [GuideController::class, 'requestRevision']);
         Route::get('/attendances', [GuideController::class, 'attendances']);
         Route::post('/attendances', [GuideController::class, 'recordAttendance']);
+        Route::post('/attendances/bulk', [GuideController::class, 'recordBulkAttendance']);
     });
 
     // HOD / Super Admin (Read-Only + Student Import) Routes

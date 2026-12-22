@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Models\WeeklyTask;
 use App\Services\CompanyProjectMatchingService;
 use App\Services\GoogleDriveService;
+use App\Services\WeeklyAssignmentGenerator;
 use Carbon\Carbon;
 use Illuminate\Foundation\Auth\Access\AuthorizesRequests;
 use Illuminate\Http\JsonResponse;
@@ -28,7 +29,8 @@ class StudentRequestController extends Controller
 
     public function __construct(
         private readonly CompanyProjectMatchingService $matchingService,
-        private readonly GoogleDriveService $storageService
+        private readonly GoogleDriveService $storageService,
+        private readonly WeeklyAssignmentGenerator $assignmentGenerator
     ) {
     }
 
@@ -87,24 +89,28 @@ class StudentRequestController extends Controller
             ->orderByDesc('id')
             ->get();
 
-        $tasks = WeeklyTask::with('project')
-            ->where(function ($query) use ($project, $studentProject) {
-                if ($studentProject) {
-                    $query->where('student_project_id', $studentProject->id);
-                }
-                $query->orWhere(function ($q) use ($project) {
-                    $q->whereNull('student_project_id')
-                        ->where(function ($inner) use ($project) {
-                            $inner->whereNull('project_id');
-                            if ($project) {
-                                $inner->orWhere('project_id', $project->id);
-                            }
-                        });
-                });
-            })
-            ->orderBy('week_number')
-            ->orderBy('id')
-            ->get();
+        if ($studentProject) {
+            if (! $studentProject->weeklyTasks()->exists()) {
+                $this->assignmentGenerator->generateForStudentProject($studentProject);
+            }
+
+            $tasks = WeeklyTask::with('project')
+                ->where('student_project_id', $studentProject->id)
+                ->orderBy('week_number')
+                ->orderBy('id')
+                ->get();
+        } elseif ($project) {
+            $tasks = WeeklyTask::with('project')
+                ->where('project_id', $project->id)
+                ->where(function ($q) use ($user) {
+                    $q->where('student_id', $user->id)->orWhereNull('student_id');
+                })
+                ->orderBy('week_number')
+                ->orderBy('id')
+                ->get();
+        } else {
+            $tasks = collect();
+        }
 
         $attendances = AssessmentAttendance::with(['student.studentProfile', 'project', 'guide'])
             ->where('student_id', $user->id)
@@ -319,15 +325,13 @@ class StudentRequestController extends Controller
         }
 
         $internshipRequest = DB::transaction(function () use ($user, $validated, $isInhouse, $isPlaced, $faculty) {
+            // Do NOT create new Company records for pending requests; only link if an existing canonical company matches
             $company = null;
-            if (! $isInhouse) {
-                $company = $this->matchingService->findOrCreateCanonicalCompany(
-                    ! empty($validated['company_id']) ? (int) $validated['company_id'] : null,
-                    $validated['company_name'],
-                    $validated['location'] ?? null,
-                    $validated['company_website'] ?? null,
-                    $validated['company_linkedin'] ?? null
-                );
+            if (! $isInhouse && ! empty($validated['company_id'])) {
+                $selected = \App\Models\Company::find((int) $validated['company_id']);
+                $company = $selected?->canonical_company_id
+                    ? ($selected->canonicalCompany ?? $selected)
+                    : $selected;
             }
 
             $offerMeta = [

@@ -18,8 +18,9 @@ class SubmissionPolicy
         }
 
         if ($user->role === User::ROLE_GUIDE) {
-            $submission->loadMissing('project');
-            return $submission->project && $submission->project->guide_id === $user->id;
+            $submission->loadMissing(['project', 'studentProject']);
+            return ($submission->project && $submission->project->guide_id === $user->id)
+                || ($submission->studentProject && $submission->studentProject->guide_id === $user->id);
         }
 
         return false;
@@ -31,8 +32,9 @@ class SubmissionPolicy
             return false;
         }
 
-        $submission->loadMissing('project');
+        $submission->loadMissing(['project', 'studentProject']);
 
-        return $submission->project && $submission->project->guide_id === $user->id;
+        return ($submission->project && $submission->project->guide_id === $user->id)
+            || ($submission->studentProject && $submission->studentProject->guide_id === $user->id);
     }
 }

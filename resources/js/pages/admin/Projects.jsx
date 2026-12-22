@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, UserPlus, GitMerge } from 'lucide-react';
+import { Download, UserPlus } from 'lucide-react';
 import Layout from '../../components/Layout';
 import DataTable from '../../components/DataTable';
 import StatusBadge from '../../components/StatusBadge';
 import Modal from '../../components/Modal';
-import { Button, Input, Select } from '../../components/FormFields';
+import { Button, Select } from '../../components/FormFields';
 import { api } from '../../api';
 
 export default function AdminProjects() {
@@ -199,45 +199,30 @@ export default function AdminProjects() {
     },
   ];
 
-  const companyColumns = [
-    { key: 'name', label: 'Company Name' },
-    { key: 'location', label: 'Location' },
-    { key: 'industry', label: 'Industry' },
-    { key: 'hrContact', label: 'HR Contact' },
-    {
-      key: 'actions',
-      label: 'Action',
-      render: (row) =>
-        companies.length > 1 ? (
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              const other = companies.find((c) => c.id !== row.id);
-              setMergeModal(row);
-              setCanonicalTargetId(other ? String(other.id) : '');
-            }}
-          >
-            <GitMerge className="w-3.5 h-3.5" />
-            <span>Merge Duplicate</span>
-          </Button>
-        ) : null,
-    },
-  ];
-
   return (
-    <Layout title="Company & Project Management">
-      <div className="space-y-8">
+    <Layout title="Projects & Guides">
+      <div className="space-y-6">
         {errorMsg && (
           <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-sm text-rose-700">
             {errorMsg}
           </div>
         )}
-        {/* Projects & Guide Allocation */}
+
+        {/* Allocated Projects & Guides */}
         <div>
-          <h2 className="text-base font-semibold text-slate-900 mb-3">
-            Allocated Projects & Guides
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <h2 className="text-base font-semibold text-slate-900">
+              Allocated Projects &amp; Guides
+            </h2>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => api.downloadCompanyPartnersPdf('')}
+            >
+              <Download className="w-4 h-4 text-rose-600" />
+              <span>Download Company List PDF</span>
+            </Button>
+          </div>
           <DataTable
             columns={projectColumns}
             data={filteredProjects}
@@ -248,67 +233,7 @@ export default function AdminProjects() {
             emptyMessage="No projects allocated yet."
           />
         </div>
-
-        {/* Registered Companies */}
-        <div>
-          <div className="flex items-center justify-between mb-3">
-            <h2 className="text-base font-semibold text-slate-900">
-              Partner Companies
-            </h2>
-            <Button size="sm" onClick={() => setCompanyModal(true)}>
-              <Plus className="w-4 h-4" />
-              <span>Add Company</span>
-            </Button>
-          </div>
-          <DataTable
-            columns={companyColumns}
-            data={companies}
-            loading={loading}
-            emptyMessage="No companies registered."
-          />
-        </div>
       </div>
-
-      {/* Add Company Modal */}
-      <Modal
-        isOpen={companyModal}
-        onClose={() => setCompanyModal(false)}
-        title="Add Partner Company"
-      >
-        <form onSubmit={handleAddCompany} className="space-y-4">
-          <Input
-            label="Company Name"
-            value={companyForm.name}
-            onChange={(e) => setCompanyForm({ ...companyForm, name: e.target.value })}
-            required
-          />
-          <Input
-            label="Location"
-            value={companyForm.location}
-            onChange={(e) => setCompanyForm({ ...companyForm, location: e.target.value })}
-            required
-          />
-          <Input
-            label="Industry"
-            value={companyForm.industry}
-            onChange={(e) => setCompanyForm({ ...companyForm, industry: e.target.value })}
-            required
-          />
-          <Input
-            label="HR Contact Email"
-            type="email"
-            value={companyForm.hrContact}
-            onChange={(e) => setCompanyForm({ ...companyForm, hrContact: e.target.value })}
-            required
-          />
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setCompanyModal(false)}>
-              Cancel
-            </Button>
-            <Button type="submit">Save Company</Button>
-          </div>
-        </form>
-      </Modal>
 
       {/* Reassign Guide Modal */}
       <Modal
@@ -334,37 +259,6 @@ export default function AdminProjects() {
               Cancel
             </Button>
             <Button type="submit">Update Guide</Button>
-          </div>
-        </form>
-      </Modal>
-      {/* Merge Duplicate Company Modal */}
-      <Modal
-        isOpen={Boolean(mergeModal)}
-        onClose={() => setMergeModal(null)}
-        title={`Standardize / Merge "${mergeModal?.name || ''}"`}
-      >
-        <form onSubmit={handleMergeCompany} className="space-y-4">
-          <p className="text-xs text-slate-600">
-            Reassign all internship requests and projects from{' '}
-            <strong className="text-slate-900">{mergeModal?.name}</strong> to the selected canonical company record.
-          </p>
-          <Select
-            label="Canonical Company Record"
-            value={canonicalTargetId}
-            onChange={(e) => setCanonicalTargetId(e.target.value)}
-            options={companies
-              .filter((c) => c.id !== mergeModal?.id)
-              .map((c) => ({
-                value: String(c.id),
-                label: `${c.name} (${c.location})`,
-              }))}
-            required
-          />
-          <div className="flex justify-end gap-2 pt-2">
-            <Button type="button" variant="secondary" onClick={() => setMergeModal(null)}>
-              Cancel
-            </Button>
-            <Button type="submit">Merge into Canonical Company</Button>
           </div>
         </form>
       </Modal>

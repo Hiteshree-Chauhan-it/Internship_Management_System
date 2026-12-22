@@ -23,33 +23,37 @@ class AdminRecordController extends Controller
         $students = User::with([
             'studentProfile',
             'submissions',
+            'assessmentAttendances',
         ])
             ->where('role', User::ROLE_STUDENT)
             ->orderBy('name')
             ->get()
-            ->map(function (User $student) use ($minRequired) {
-                $data = $student->toFrontendArray();
-                $completedWeeks = $student->submissions->pluck('week_number')->unique()->count();
-
-                $attendances = AssessmentAttendance::where('student_id', $student->id)->get();
-                $totalAtt = $attendances->count();
-                $presentAtt = $attendances->whereIn('attendance_type', [
-                    AssessmentAttendance::TYPE_ONLINE,
-                    AssessmentAttendance::TYPE_OFFLINE,
-                ])->count();
-
-                $data['completedWeeksCount'] = $completedWeeks;
-                $data['minRequiredWeeks'] = $minRequired;
-                $data['attendancePresent'] = $presentAtt;
-                $data['attendanceTotal'] = $totalAtt;
-
-                return $data;
-            })
+            ->map(fn (User $student) => self::formatStudentRecord($student, $minRequired))
             ->values();
 
         return response()->json([
             'students' => $students,
         ]);
+    }
+
+    public static function formatStudentRecord(User $student, int $minRequired): array
+    {
+        $data = $student->toFrontendArray();
+        $completedWeeks = $student->submissions->pluck('week_number')->unique()->count();
+
+        $attendances = $student->assessmentAttendances;
+        $totalAtt = $attendances->count();
+        $presentAtt = $attendances->whereIn('attendance_type', [
+            AssessmentAttendance::TYPE_ONLINE,
+            AssessmentAttendance::TYPE_OFFLINE,
+        ])->count();
+
+        $data['completedWeeksCount'] = $completedWeeks;
+        $data['minRequiredWeeks'] = $minRequired;
+        $data['attendancePresent'] = $presentAtt;
+        $data['attendanceTotal'] = $totalAtt;
+
+        return $data;
     }
 
     public function guides(): JsonResponse

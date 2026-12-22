@@ -212,7 +212,7 @@ export default function StudentReports() {
     const isRevisionRequired = latestSub?.status === 'revision_required';
 
     return (
-      <Layout title={`Week ${selectedTask.weekNumber} — ${selectedTask.title}`}>
+      <Layout title={`Week ${selectedTask.weekNumber}`}>
         <div className="space-y-6">
           <button
             type="button"
@@ -243,11 +243,8 @@ export default function StudentReports() {
               <div className="bg-white rounded-lg border border-slate-200 p-6 shadow-xs">
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
                   <div>
-                    <span className="inline-block text-xs font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full mb-2">
-                      Week {selectedTask.weekNumber}
-                    </span>
                     <h2 className="text-lg font-semibold text-slate-900">
-                      {selectedTask.title}
+                      Week {selectedTask.weekNumber}
                     </h2>
                   </div>
                   <div className="flex items-center gap-2">
@@ -261,12 +258,6 @@ export default function StudentReports() {
                 </p>
 
                 <div className="mt-4 pt-4 border-t border-slate-100 flex flex-wrap items-center gap-4 text-xs text-slate-500">
-                  {selectedTask.assignedDate && (
-                    <span className="inline-flex items-center gap-1.5">
-                      <Calendar className="w-4 h-4 text-slate-400" />
-                      Assigned: <strong className="text-slate-700">{selectedTask.assignedDate}</strong>
-                    </span>
-                  )}
                   <span className="inline-flex items-center gap-1.5">
                     <Calendar className="w-4 h-4 text-slate-400" />
                     Deadline: <strong className="text-slate-700">{selectedTask.dueDate}</strong>
@@ -597,12 +588,12 @@ export default function StudentReports() {
                       <div className="space-y-1">
                         <div className="flex items-center gap-2">
                           <span className="text-xs font-semibold uppercase tracking-wide text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full">
-                            Current Active Report • Week {activeTask.weekNumber}
+                            Current Active Report
                           </span>
                           <StatusBadge status={activeStatus} />
                         </div>
                         <h3 className="text-lg font-semibold text-slate-900 pt-1">
-                          {activeTask.title}
+                          Week {activeTask.weekNumber}
                         </h3>
                       </div>
                       <Button onClick={() => openTask(activeTask)}>
@@ -657,13 +648,12 @@ export default function StudentReports() {
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2 mb-3">
-                            <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full">
+                            <h4 className="text-base font-semibold text-slate-900">
                               Week {task.weekNumber}
-                            </span>
+                            </h4>
                             <StatusBadge status={status} />
                           </div>
 
-                          <h4 className="text-base font-semibold text-slate-900">{task.title}</h4>
                           <p className="text-sm text-slate-600 mt-1.5 line-clamp-2">
                             {task.description}
                           </p>
@@ -711,12 +701,11 @@ export default function StudentReports() {
                         className="bg-slate-50 rounded-lg border border-slate-200 p-4 hover:bg-white hover:border-indigo-200 transition-colors cursor-pointer"
                       >
                         <div className="flex items-center justify-between gap-2 mb-1.5">
-                          <span className="text-xs font-medium text-slate-600">
+                          <span className="text-sm font-semibold text-slate-800">
                             Week {task.weekNumber}
                           </span>
                           <StatusBadge status={status} />
                         </div>
-                        <p className="text-sm font-medium text-slate-800 truncate">{task.title}</p>
                         <p className="text-xs text-slate-500 mt-1">
                           Submitted {latestSub?.submittedAt}
                           {latestSub?.marks !== null && latestSub?.marks !== undefined
@@ -751,13 +740,12 @@ export default function StudentReports() {
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <div className="flex items-center gap-2 mb-1">
-                          <span className="text-xs font-semibold text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full">
+                          <h3 className="text-base font-semibold text-slate-900">
                             Week {task.weekNumber}
-                          </span>
+                          </h3>
                           {latestSub?.workMode && <StatusBadge status={latestSub.workMode} />}
                           <StatusBadge status={status} />
                         </div>
-                        <h3 className="text-base font-semibold text-slate-900">{task.title}</h3>
                       </div>
 
                       <div className="flex items-center gap-2">

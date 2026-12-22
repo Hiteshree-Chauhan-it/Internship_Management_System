@@ -112,8 +112,12 @@ class StudentReportController extends Controller
         $weeklyTask = null;
         if (! empty($validated['task_id'])) {
             $weeklyTask = WeeklyTask::where('id', $validated['task_id'])
-                ->where(function ($query) use ($project) {
-                    $query->whereNull('project_id')->orWhere('project_id', $project->id);
+                ->where(function ($query) use ($project, $studentProject) {
+                    if ($studentProject) {
+                        $query->where('student_project_id', $studentProject->id);
+                    }
+                    $query->orWhere('project_id', $project->id)
+                        ->orWhereNull('project_id');
                 })
                 ->first();
 
@@ -122,9 +126,13 @@ class StudentReportController extends Controller
                     'message' => 'Selected weekly task is not assigned to your project.',
                 ], 422);
             }
+        } elseif ($studentProject) {
+            $weeklyTask = WeeklyTask::where('student_project_id', $studentProject->id)
+                ->where('week_number', (int) $validated['week_number'])
+                ->first();
         }
 
-        $taskTitle = $validated['task_title'] ?: ($weeklyTask?->title ?? "Week {$validated['week_number']} Report");
+        $taskTitle = "Week {$validated['week_number']}";
 
         $submission = DB::transaction(function () use ($user, $project, $studentProject, $weeklyTask, $validated, $taskTitle) {
             $fileMeta = $this->storageService->storeReportFile(

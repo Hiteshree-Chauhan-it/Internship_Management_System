@@ -110,7 +110,7 @@ function uploadWithProgress(path, formData, onProgress) {
 
 export const api = {
   // Auth & Profile Password Management
-  async login(email, password = 'password123') {
+  async login(email, password) {
     const data = await request('/login', {
       method: 'POST',
       body: JSON.stringify({ email, password }),
@@ -118,18 +118,6 @@ export const api = {
     });
     setAuthToken(data.token);
     return data.user;
-  },
-
-  async loginByRole(role) {
-    const demoEmails = {
-      student: 'aarav.sharma@college.edu',
-      admin: 'admin@college.edu',
-      guide: 'guide@college.edu',
-      hod: 'hod@college.edu',
-    };
-    const email = demoEmails[role];
-    if (!email) throw new Error('Role not found.');
-    return this.login(email, 'password123');
   },
 
   async logout() {

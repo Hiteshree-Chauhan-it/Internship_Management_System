@@ -14,15 +14,8 @@ export function AuthProvider({ children }) {
     }
   });
 
-  const login = async (email, password = 'password123') => {
+  const login = async (email, password) => {
     const loggedInUser = await api.login(email, password);
-    setUser(loggedInUser);
-    localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(loggedInUser));
-    return loggedInUser;
-  };
-
-  const loginAsRole = async (role) => {
-    const loggedInUser = await api.loginByRole(role);
     setUser(loggedInUser);
     localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(loggedInUser));
     return loggedInUser;
@@ -35,7 +28,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, login, loginAsRole, logout }}>
+    <AuthContext.Provider value={{ user, login, logout }}>
       {children}
     </AuthContext.Provider>
   );

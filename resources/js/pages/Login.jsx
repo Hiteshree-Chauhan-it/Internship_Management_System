@@ -1,46 +1,15 @@
 import React, { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
-import { GraduationCap, ShieldCheck, UserCheck, Users, BookOpen } from 'lucide-react';
+import { GraduationCap } from 'lucide-react';
 import { useAuth } from '../AuthContext';
 import { ROLE_HOME } from '../components/ProtectedRoute';
 import { Button, Input } from '../components/FormFields';
 
-const DEMO_ROLES = [
-  {
-    role: 'student',
-    label: 'Student',
-    email: 'aarav.sharma@college.edu',
-    desc: 'Submit requests & weekly reports',
-    icon: BookOpen,
-  },
-  {
-    role: 'admin',
-    label: 'Admin (T&P)',
-    email: 'admin@college.edu',
-    desc: 'Verify requests & allocate guides',
-    icon: ShieldCheck,
-  },
-  {
-    role: 'guide',
-    label: 'Faculty Guide',
-    email: 'guide@college.edu',
-    desc: 'Evaluate student reports & marks',
-    icon: UserCheck,
-  },
-  {
-    role: 'hod',
-    label: 'Super Admin / HOD',
-    email: 'hod@college.edu',
-    desc: 'Department stats & overview',
-    icon: Users,
-  },
-];
-
 export default function Login() {
-  const { login, loginAsRole } = useAuth();
+  const { login } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = useState('aarav.sharma@college.edu');
-  const [password, setPassword] = useState('password123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -53,19 +22,6 @@ export default function Login() {
       navigate(ROLE_HOME[loggedIn.role] || '/');
     } catch (err) {
       setError(err.message || 'Login failed. Please check your credentials.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleQuickLogin = async (role) => {
-    setError('');
-    setLoading(true);
-    try {
-      const loggedIn = await loginAsRole(role);
-      navigate(ROLE_HOME[loggedIn.role] || '/');
-    } catch (err) {
-      setError(err.message || 'Quick demo login failed.');
     } finally {
       setLoading(false);
     }
@@ -91,7 +47,7 @@ export default function Login() {
         <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-6 sm:p-8">
           <h2 className="text-lg font-semibold text-slate-900 mb-1">Sign in to your account</h2>
           <p className="text-xs text-slate-500 mb-5">
-            Use your college email address or select a demo role below.
+            Sign in with your college email and password.
           </p>
 
           {error && (
@@ -126,37 +82,6 @@ export default function Login() {
               {loading ? 'Signing in...' : 'Sign In'}
             </Button>
           </form>
-
-          {/* Quick Role Switcher for Demo (Development Only) */}
-          {import.meta.env.DEV && (
-            <div className="mt-6 pt-5 border-t border-slate-200">
-              <p className="text-xs font-medium text-slate-500 uppercase tracking-wider mb-3">
-                Quick Demo Access (Select Role)
-              </p>
-              <div className="grid grid-cols-2 gap-2.5">
-                {DEMO_ROLES.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <button
-                      key={item.role}
-                      type="button"
-                      disabled={loading}
-                      onClick={() => handleQuickLogin(item.role)}
-                      className="flex flex-col items-start p-2.5 rounded-lg border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/50 text-left transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                        <Icon className="w-3.5 h-3.5 text-indigo-600" />
-                        <span>{item.label}</span>
-                      </div>
-                      <span className="text-[11px] text-slate-500 mt-0.5 leading-tight">
-                        {item.desc}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
         </div>
 
         <p className="text-center text-xs text-slate-400 mt-6">

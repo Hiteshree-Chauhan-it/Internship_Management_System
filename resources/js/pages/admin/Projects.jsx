@@ -249,10 +249,14 @@ export default function AdminProjects() {
             label="Select Faculty Guide"
             value={selectedGuide}
             onChange={(e) => setSelectedGuide(e.target.value)}
-            options={guides.map((g) => ({
-              value: String(g.id),
-              label: `${g.name} (${g.department})`,
-            }))}
+            options={guides.map((g) => {
+              const pCount = g.assignedProjectsCount ?? 0;
+              const sCount = g.assignedStudentsCount ?? 0;
+              return {
+                value: String(g.id),
+                label: `${g.name} — ${pCount} ${pCount === 1 ? 'Project' : 'Projects'} | ${sCount} ${sCount === 1 ? 'Student' : 'Students'}`,
+              };
+            })}
           />
           <div className="flex justify-end gap-2 pt-2">
             <Button type="button" variant="secondary" onClick={() => setAssignModal(null)}>

@@ -184,8 +184,18 @@ class StudentRequestController extends Controller
 
         $internshipType = $request->input('internship_type', $request->input('internshipType', InternshipRequest::TYPE_ONLY_INTERNSHIP));
 
+        $rawIsStipendBased = $request->input('is_stipend_based', $request->input('isStipendBased'));
+        $normalizedIsStipendBased = $rawIsStipendBased === null || $rawIsStipendBased === ''
+            ? null
+            : filter_var($rawIsStipendBased, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+
         $normalized = [
             'internship_type' => $internshipType,
+            'counsellor_name' => $request->input('counsellor_name', $request->input('counsellorName')),
+            'counsellor_email' => $request->input('counsellor_email', $request->input('counsellorEmail')),
+            'placement_status' => $request->input('placement_status', $request->input('placementStatus')),
+            'eighth_sem_internship_status' => $request->input('eighth_sem_internship_status', $request->input('eighthSemInternshipStatus')),
+            'internship_mode' => strtolower((string) $request->input('internship_mode', $request->input('internshipMode', ''))),
             'company_id' => $request->input('company_id', $request->input('companyId')),
             'faculty_id' => $request->input('faculty_id', $request->input('facultyId')),
             'course_name' => $request->input('course_name', $request->input('courseName')),
@@ -193,11 +203,22 @@ class StudentRequestController extends Controller
             'company_website' => $request->input('company_website', $request->input('companyWebsite')),
             'company_linkedin' => $request->input('company_linkedin', $request->input('companyLinkedin')),
             'location' => $request->input('location'),
+            'company_address' => $request->input('company_address', $request->input('companyAddress')),
+            'industry_guide_name' => $request->input('industry_guide_name', $request->input('industryGuideName')),
+            'industry_guide_designation' => $request->input('industry_guide_designation', $request->input('industryGuideDesignation')),
+            'industry_guide_mobile' => $request->input('industry_guide_mobile', $request->input('industryGuideMobile')),
+            'industry_guide_email' => $request->input('industry_guide_email', $request->input('industryGuideEmail')),
+            'hr_name' => $request->input('hr_name', $request->input('hrName')),
+            'hr_contact' => $request->input('hr_contact', $request->input('hrContact')),
+            'hr_email' => $request->input('hr_email', $request->input('hrEmail')),
             'role_title' => $request->input('role_title', $request->input('roleTitle')),
             'project_title' => $request->input('project_title', $request->input('projectTitle')),
+            'project_category' => $request->input('project_category', $request->input('projectCategory')),
+            'technology_stack' => $request->input('technology_stack', $request->input('technologyStack')),
             'duration' => $request->input('duration'),
             'start_date' => $request->input('start_date', $request->input('startDate')),
             'end_date' => $request->input('end_date', $request->input('endDate')),
+            'is_stipend_based' => $normalizedIsStipendBased,
             'stipend' => $request->input('stipend'),
             'package_ctc' => $request->input('package_ctc', $request->input('packageCtc')),
             'offer_letter_ref' => $request->input('offer_letter_ref', $request->input('offerLetterRef')),
@@ -229,6 +250,13 @@ class StudentRequestController extends Controller
             $rules['faculty_id'] = ['required', 'integer', 'exists:users,id'];
             $rules['course_name'] = ['required', 'string', 'max:180'];
         } else {
+            $rules['counsellor_name'] = ['required', 'string', 'max:180'];
+            $rules['counsellor_email'] = ['required', 'email', 'max:255'];
+            $rules['placement_status'] = ['required', 'string', 'max:120'];
+            $rules['eighth_sem_internship_status'] = ['required', 'string', 'max:120'];
+            $rules['internship_mode'] = ['required', Rule::in(['online', 'offline', 'hybrid'])];
+            $rules['project_category'] = ['required', 'string', 'max:150'];
+            $rules['technology_stack'] = ['required', 'string', 'max:500'];
             $rules['company_id'] = ['nullable', 'integer', 'exists:companies,id'];
             $rules['company_name'] = ['required', 'string', 'max:180'];
             $rules['company_website'] = ['required', 'url:http,https', 'max:255'];
@@ -244,8 +272,17 @@ class StudentRequestController extends Controller
                 },
             ];
             $rules['location'] = ['required', 'string', 'max:180'];
+            $rules['company_address'] = ['required', 'string', 'max:1000'];
+            $rules['industry_guide_name'] = ['required', 'string', 'max:180'];
+            $rules['industry_guide_designation'] = ['nullable', 'string', 'max:150'];
+            $rules['industry_guide_mobile'] = ['nullable', 'string', 'max:40'];
+            $rules['industry_guide_email'] = ['nullable', 'email', 'max:255'];
+            $rules['hr_name'] = ['required', 'string', 'max:180'];
+            $rules['hr_contact'] = ['nullable', 'string', 'max:40'];
+            $rules['hr_email'] = ['nullable', 'email', 'max:255'];
+            $rules['is_stipend_based'] = ['required', 'boolean'];
             $rules['stipend'] = [
-                'nullable',
+                $normalized['is_stipend_based'] === true ? 'required' : 'nullable',
                 'string',
                 'max:100',
                 function (string $attribute, mixed $value, \Closure $fail) {
@@ -350,6 +387,11 @@ class StudentRequestController extends Controller
             $created = InternshipRequest::create([
                 'student_id' => $user->id,
                 'internship_type' => $validated['internship_type'],
+                'counsellor_name' => $isInhouse ? null : trim($validated['counsellor_name']),
+                'counsellor_email' => $isInhouse ? null : strtolower(trim($validated['counsellor_email'])),
+                'placement_status' => $isInhouse ? null : trim($validated['placement_status']),
+                'eighth_sem_internship_status' => $isInhouse ? null : trim($validated['eighth_sem_internship_status']),
+                'internship_mode' => $isInhouse ? null : $validated['internship_mode'],
                 'company_id' => $company?->id,
                 'faculty_id' => $isInhouse ? $faculty->id : null,
                 'course_name' => $isInhouse ? trim($validated['course_name']) : null,
@@ -357,12 +399,23 @@ class StudentRequestController extends Controller
                 'company_website' => $isInhouse ? null : trim($validated['company_website']),
                 'company_linkedin' => $isInhouse ? null : trim($validated['company_linkedin']),
                 'location' => $isInhouse ? 'College Campus' : trim($validated['location']),
+                'company_address' => $isInhouse ? null : trim($validated['company_address']),
+                'industry_guide_name' => $isInhouse ? null : trim($validated['industry_guide_name']),
+                'industry_guide_designation' => ! $isInhouse && ! empty($validated['industry_guide_designation']) ? trim($validated['industry_guide_designation']) : null,
+                'industry_guide_mobile' => ! $isInhouse && ! empty($validated['industry_guide_mobile']) ? trim($validated['industry_guide_mobile']) : null,
+                'industry_guide_email' => ! $isInhouse && ! empty($validated['industry_guide_email']) ? strtolower(trim($validated['industry_guide_email'])) : null,
+                'hr_name' => $isInhouse ? null : trim($validated['hr_name']),
+                'hr_contact' => ! $isInhouse && ! empty($validated['hr_contact']) ? trim($validated['hr_contact']) : null,
+                'hr_email' => ! $isInhouse && ! empty($validated['hr_email']) ? strtolower(trim($validated['hr_email'])) : null,
                 'role_title' => trim($validated['role_title']),
                 'project_title' => ! empty($validated['project_title']) ? trim($validated['project_title']) : null,
+                'project_category' => $isInhouse ? null : trim($validated['project_category']),
+                'technology_stack' => $isInhouse ? null : trim($validated['technology_stack']),
                 'duration' => trim($validated['duration']),
                 'start_date' => $validated['start_date'],
                 'end_date' => $validated['end_date'],
-                'stipend' => ! $isInhouse && ! empty($validated['stipend']) ? trim($validated['stipend']) : null,
+                'is_stipend_based' => $isInhouse ? null : (bool) $validated['is_stipend_based'],
+                'stipend' => ! $isInhouse && $validated['is_stipend_based'] && ! empty($validated['stipend']) ? trim($validated['stipend']) : null,
                 'package_ctc' => $isPlaced && ! empty($validated['package_ctc']) ? trim($validated['package_ctc']) : null,
                 'offer_letter_ref' => $offerRef,
                 'offer_letter_name' => $offerMeta['offer_letter_name'],

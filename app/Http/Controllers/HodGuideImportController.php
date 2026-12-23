@@ -25,10 +25,12 @@ class HodGuideImportController extends Controller
             'guide_name',
             'email',
             'initial_password',
+            'department',
         ];
         $rows = [
-            ['Dr. Neha Deshmukh', 'neha.deshmukh@college.edu', 'Welcome@123'],
-            ['Prof. Amit Kulkarni', 'amit.kulkarni@college.edu', 'Welcome@123'],
+            ['Brinda Patel', 'brinda@charusat.ac.in', 'password123', 'Computer Engineering'],
+            ['Hiren Naik', 'hiren@charusat.ac.in', 'password123', 'Information Technology'],
+            ['Dinky Gajjiwala', 'dinky@charusat.ac.in', 'password123', 'Computer Engineering'],
         ];
 
         if ($format === 'xlsx') {
@@ -76,7 +78,7 @@ class HodGuideImportController extends Controller
             ], 422);
         }
 
-        $parsed = $this->validateRows($rawRows, $request->user()?->department ?: self::DEFAULT_DEPARTMENT);
+        $parsed = $this->validateRows($rawRows);
 
         return response()->json($parsed);
     }
@@ -88,33 +90,45 @@ class HodGuideImportController extends Controller
             'rows.*.name' => ['required', 'string', 'max:255'],
             'rows.*.email' => ['required', 'email', 'max:255'],
             'rows.*.password' => ['required', 'string', 'min:6', 'max:100'],
+            'rows.*.department' => ['required', 'string', 'max:120'],
             'rows.*.designation' => ['nullable', 'string', 'max:120'],
-            'rows.*.department' => ['nullable', 'string', 'max:120'],
             'rows.*.specialization' => ['nullable', 'string', 'max:150'],
             'rows.*.phone' => ['nullable', 'string', 'max:40'],
             'rows.*.maxProjects' => ['nullable', 'integer', 'min:1', 'max:20'],
         ]);
+
+        $allowedDepartments = $this->allowedDepartmentsMap();
 
         $existingEmails = User::pluck('email')
             ->map(fn ($e) => strtolower(trim((string) $e)))
             ->flip()
             ->all();
 
-        $defaultDepartment = $request->user()?->department ?: self::DEFAULT_DEPARTMENT;
         $imported = 0;
         $duplicates = 0;
         $failedRows = [];
 
-        DB::transaction(function () use ($validated, &$existingEmails, &$imported, &$duplicates, &$failedRows, $defaultDepartment, $request) {
+        DB::transaction(function () use ($validated, &$existingEmails, &$imported, &$duplicates, &$failedRows, $allowedDepartments, $request) {
             foreach ($validated['rows'] as $idx => $row) {
                 $name = trim((string) $row['name']);
                 $email = strtolower(trim((string) $row['email']));
                 $password = (string) $row['password'];
+                $rawDept = trim((string) $row['department']);
+                $canonicalDept = $allowedDepartments[strtolower($rawDept)] ?? null;
                 $designation = trim((string) ($row['designation'] ?? '')) ?: 'Faculty Guide';
-                $department = trim((string) ($row['department'] ?? '')) ?: $defaultDepartment;
                 $specialization = trim((string) ($row['specialization'] ?? '')) ?: null;
                 $phone = trim((string) ($row['phone'] ?? '')) ?: null;
                 $maxProjects = max(1, min(20, (int) ($row['maxProjects'] ?? 5)));
+
+                if ($canonicalDept === null) {
+                    $failedRows[] = [
+                        'rowNumber' => $idx + 1,
+                        'name' => $name,
+                        'email' => $email,
+                        'reason' => "Invalid or unconfigured department: {$rawDept}.",
+                    ];
+                    continue;
+                }
 
                 if (isset($existingEmails[$email])) {
                     $duplicates++;
@@ -133,12 +147,13 @@ class HodGuideImportController extends Controller
                     'password' => Hash::make($password),
                     'must_change_password' => true,
                     'role' => User::ROLE_GUIDE,
-                    'department' => $department,
+                    'department' => $canonicalDept,
                     'phone' => $phone,
                 ]);
 
                 GuideProfile::create([
                     'user_id' => $user->id,
+                    'department' => $canonicalDept,
                     'designation' => $designation,
                     'specialization' => $specialization,
                     'max_projects' => $maxProjects,
@@ -185,10 +200,40 @@ class HodGuideImportController extends Controller
         return $rows;
     }
 
-    private function validateRows(array $rawRows, string $defaultDepartment): array
+    private function allowedDepartmentsMap(): array
+    {
+        $configured = config('internship.departments', [
+            'Computer Engineering',
+            'Information Technology',
+            'Electronics & Comm.',
+            'Mechanical Engineering',
+            'Civil Engineering',
+            'Electrical Engineering',
+            'Artificial Intelligence & Data Science',
+        ]);
+
+        $fromDb = User::whereNotNull('department')
+            ->where('department', '!=', '')
+            ->distinct()
+            ->pluck('department')
+            ->all();
+
+        $map = [];
+        foreach (array_merge($configured, $fromDb) as $dept) {
+            $trimmed = trim((string) $dept);
+            if ($trimmed !== '') {
+                $map[strtolower($trimmed)] = $trimmed;
+            }
+        }
+
+        return $map;
+    }
+
+    private function validateRows(array $rawRows): array
     {
         $headerRow = array_shift($rawRows);
         $colMap = $this->mapHeaders($headerRow);
+        $allowedDepartments = $this->allowedDepartmentsMap();
 
         $existingEmails = User::pluck('email')
             ->map(fn ($e) => strtolower(trim((string) $e)))
@@ -206,8 +251,9 @@ class HodGuideImportController extends Controller
             $name = trim((string) ($raw[$colMap['name']] ?? ''));
             $email = strtolower(trim((string) ($raw[$colMap['email']] ?? '')));
             $password = trim((string) ($raw[$colMap['password']] ?? ''));
+            $rawDepartment = $colMap['department'] >= 0 ? trim((string) ($raw[$colMap['department']] ?? '')) : '';
+            $canonicalDepartment = $rawDepartment !== '' ? ($allowedDepartments[strtolower($rawDepartment)] ?? null) : null;
             $designation = $colMap['designation'] >= 0 ? trim((string) ($raw[$colMap['designation']] ?? '')) : '';
-            $department = ($colMap['department'] >= 0 ? trim((string) ($raw[$colMap['department']] ?? '')) : '') ?: $defaultDepartment;
             $specialization = $colMap['specialization'] >= 0 ? trim((string) ($raw[$colMap['specialization']] ?? '')) : '';
             $phone = $colMap['phone'] >= 0 ? trim((string) ($raw[$colMap['phone']] ?? '')) : '';
             $rawMax = $colMap['maxProjects'] >= 0 ? trim((string) ($raw[$colMap['maxProjects']] ?? '')) : '';
@@ -219,6 +265,11 @@ class HodGuideImportController extends Controller
             if ($name === '') $errors[] = 'Missing Guide Name';
             if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) $errors[] = 'Invalid or missing Email';
             if (strlen($password) < 6) $errors[] = 'Password must be at least 6 characters';
+            if ($rawDepartment === '') {
+                $errors[] = 'Missing Department';
+            } elseif ($canonicalDepartment === null) {
+                $errors[] = 'Unrecognized Department (must match configured portal departments)';
+            }
             if ($rawMax !== '' && (! ctype_digit($rawMax) || $maxProjects < 1 || $maxProjects > 20)) {
                 $errors[] = 'Max Projects must be a number between 1 and 20';
             }
@@ -246,8 +297,8 @@ class HodGuideImportController extends Controller
                 'name' => $name,
                 'email' => $email,
                 'password' => $password,
+                'department' => $canonicalDepartment ?? $rawDepartment,
                 'designation' => $designation,
-                'department' => $department,
                 'specialization' => $specialization,
                 'phone' => $phone,
                 'maxProjects' => $maxProjects > 0 ? $maxProjects : 5,
@@ -290,8 +341,8 @@ class HodGuideImportController extends Controller
             'name' => $find(['guidename', 'facultyname', 'name', 'fullname'], 0),
             'email' => $find(['email', 'emailaddress'], 1),
             'password' => $find(['initialpassword', 'password'], 2),
+            'department' => $find(['department', 'dept'], 3),
             'designation' => $find(['designation', 'role', 'title'], -1),
-            'department' => $find(['department', 'dept'], -1),
             'specialization' => $find(['specialization', 'domain', 'area'], -1),
             'phone' => $find(['phone', 'phonenumber', 'mobile', 'contact'], -1),
             'maxProjects' => $find(['maxprojects', 'maxcapacity', 'capacity'], -1),

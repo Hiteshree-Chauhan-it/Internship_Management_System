@@ -12,6 +12,7 @@ class GuideProfile extends Model
 
     protected $fillable = [
         'user_id',
+        'department',
         'designation',
         'specialization',
         'max_projects',

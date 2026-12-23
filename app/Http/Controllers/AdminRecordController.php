@@ -5,10 +5,13 @@ namespace App\Http\Controllers;
 use App\Models\ActivityLog;
 use App\Models\AssessmentAttendance;
 use App\Models\Company;
+use App\Models\Project;
+use App\Models\StudentProject;
 use App\Models\User;
 use App\Services\CompanyProjectMatchingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 
 class AdminRecordController extends Controller
 {
@@ -61,13 +64,45 @@ class AdminRecordController extends Controller
         $guides = User::with('guideProfile')
             ->where('role', User::ROLE_GUIDE)
             ->orderBy('name')
-            ->get()
-            ->map->toFrontendArray()
-            ->values();
+            ->get();
 
         return response()->json([
-            'guides' => $guides,
+            'guides' => self::formatGuideCollection($guides),
         ]);
+    }
+
+    public static function formatGuideCollection(Collection $guides): Collection
+    {
+        if ($guides->isEmpty()) {
+            return collect();
+        }
+
+        $guideIds = $guides->pluck('id')->all();
+
+        $projectCounts = Project::whereIn('guide_id', $guideIds)
+            ->selectRaw('guide_id, COUNT(*) as cnt')
+            ->groupBy('guide_id')
+            ->pluck('cnt', 'guide_id');
+
+        $studentCounts = StudentProject::join('projects', 'student_projects.project_id', '=', 'projects.id')
+            ->whereIn('projects.guide_id', $guideIds)
+            ->selectRaw('projects.guide_id as guide_id, COUNT(student_projects.id) as cnt')
+            ->groupBy('projects.guide_id')
+            ->pluck('cnt', 'guide_id');
+
+        $legacyStudentCounts = Project::whereIn('guide_id', $guideIds)
+            ->whereDoesntHave('studentProjects')
+            ->selectRaw('guide_id, COUNT(*) as cnt')
+            ->groupBy('guide_id')
+            ->pluck('cnt', 'guide_id');
+
+        return $guides->map(function (User $guide) use ($projectCounts, $studentCounts, $legacyStudentCounts) {
+            $data = $guide->toFrontendArray();
+            $data['assignedProjectsCount'] = (int) ($projectCounts[$guide->id] ?? 0);
+            $data['assignedStudentsCount'] = (int) ($studentCounts[$guide->id] ?? 0) + (int) ($legacyStudentCounts[$guide->id] ?? 0);
+
+            return $data;
+        })->values();
     }
 
     public function companies(): JsonResponse

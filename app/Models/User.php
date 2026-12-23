@@ -121,6 +121,7 @@ class User extends Authenticatable
         }
 
         if ($this->guideProfile) {
+            $data['department'] = $this->guideProfile->department ?: $this->department;
             $data['designation'] = $this->guideProfile->designation;
             $data['specialization'] = $this->guideProfile->specialization;
             $data['maxProjects'] = (int) $this->guideProfile->max_projects;

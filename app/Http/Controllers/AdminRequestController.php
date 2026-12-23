@@ -51,12 +51,12 @@ class AdminRequestController extends Controller
             ->map(fn (User $student) => AdminRecordController::formatStudentRecord($student, $minRequired))
             ->values();
 
-        $guides = User::with('guideProfile')
-            ->where('role', User::ROLE_GUIDE)
-            ->orderBy('name')
-            ->get()
-            ->map->toFrontendArray()
-            ->values();
+        $guides = AdminRecordController::formatGuideCollection(
+            User::with('guideProfile')
+                ->where('role', User::ROLE_GUIDE)
+                ->orderBy('name')
+                ->get()
+        );
 
         $tasks = WeeklyTask::with('project')
             ->orderBy('week_number')
@@ -94,12 +94,12 @@ class AdminRequestController extends Controller
     {
         $internshipRequest->load(['student.studentProfile', 'project', 'studentProject.project', 'reviews.admin', 'faculty', 'company']);
 
-        $guides = User::with('guideProfile')
-            ->where('role', User::ROLE_GUIDE)
-            ->orderBy('name')
-            ->get()
-            ->map->toFrontendArray()
-            ->values();
+        $guides = AdminRecordController::formatGuideCollection(
+            User::with('guideProfile')
+                ->where('role', User::ROLE_GUIDE)
+                ->orderBy('name')
+                ->get()
+        );
 
         $project = $internshipRequest->project?->toFrontendArray()
             ?? $internshipRequest->studentProject?->project?->toFrontendArray();

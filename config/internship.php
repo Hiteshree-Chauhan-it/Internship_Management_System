@@ -8,4 +8,13 @@ return [
     'report_allowed_extensions' => ['pdf', 'doc', 'docx'],
     'min_weekly_reports' => 5,
     'demo_password' => env('DEMO_USER_PASSWORD', 'password123'),
+    'departments' => [
+        'Computer Engineering',
+        'Information Technology',
+        'Electronics & Comm.',
+        'Mechanical Engineering',
+        'Civil Engineering',
+        'Electrical Engineering',
+        'Artificial Intelligence & Data Science',
+    ],
 ];

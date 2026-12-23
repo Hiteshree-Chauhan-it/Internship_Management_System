@@ -271,77 +271,208 @@ export default function AdminRequestDetail() {
                     </div>
                   </>
                 ) : (
-                  <>
-                    <div>
-                      <p className="text-xs text-slate-500">Company</p>
-                      <p className="font-medium text-slate-900">{request.companyName}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-slate-500">Location</p>
-                      <p className="font-medium text-slate-900">{request.location}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-slate-500">Company Website</p>
-                      {request.companyWebsite ? (
-                        <a
-                          href={request.companyWebsite}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline break-all"
-                        >
-                          <span>{request.companyWebsite}</span>
-                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                        </a>
-                      ) : (
-                        <p className="text-slate-400">Not provided</p>
-                      )}
-                    </div>
-                    <div>
-                      <p className="text-xs text-slate-500">Company LinkedIn</p>
-                      {request.companyLinkedin ? (
-                        <a
-                          href={request.companyLinkedin}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline break-all"
-                        >
-                          <span>{request.companyLinkedin}</span>
-                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                        </a>
-                      ) : (
-                        <p className="text-slate-400">Not provided</p>
-                      )}
-                    </div>
-                    <div>
-                      <p className="text-xs text-slate-500">Role / Domain</p>
-                      <p className="font-medium text-slate-900">{request.roleTitle}</p>
-                    </div>
-                    {request.projectTitle && (
-                      <div>
-                        <p className="text-xs text-slate-500">Proposed Project Title</p>
-                        <p className="font-medium text-slate-900">{request.projectTitle}</p>
+                  <div className="sm:col-span-2 space-y-5">
+                    {/* A. Placement & Academic Information */}
+                    <div className="pt-2 border-t border-slate-100">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-700 mb-3">
+                        Placement &amp; Academic Information
+                      </h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                        <div>
+                          <p className="text-xs text-slate-500">Counsellor Name</p>
+                          <p className="font-medium text-slate-900">{request.counsellorName || '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">Counsellor Email</p>
+                          <p className="font-medium text-slate-900">{request.counsellorEmail || '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">Placement Status</p>
+                          <p className="font-medium text-slate-900">{request.placementStatus || '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">8th Semester Internship Status</p>
+                          <p className="font-medium text-slate-900">{request.eighthSemInternshipStatus || '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">Internship Mode</p>
+                          <p className="font-medium text-slate-900 capitalize">{request.internshipMode || '—'}</p>
+                        </div>
                       </div>
-                    )}
-                    <div>
-                      <p className="text-xs text-slate-500">Duration & Stipend</p>
-                      <p className="font-medium text-slate-900">
-                        {request.duration} • {request.stipend || 'Unpaid'}
-                      </p>
                     </div>
-                    {request.packageCtc && (
-                      <div>
-                        <p className="text-xs text-slate-500">Placement Package / CTC</p>
-                        <p className="font-semibold text-emerald-700">{request.packageCtc}</p>
+
+                    {/* B. Internship & Technical Information */}
+                    <div className="pt-4 border-t border-slate-200">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-700 mb-3">
+                        Internship &amp; Technical Information
+                      </h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                        <div>
+                          <p className="text-xs text-slate-500">Role / Domain</p>
+                          <p className="font-medium text-slate-900">{request.roleTitle || '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">Proposed Project Title</p>
+                          <p className="font-medium text-slate-900">{request.projectTitle || '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">Project Major Category / Domain</p>
+                          <p className="font-medium text-slate-900">{request.projectCategory || '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">Tools &amp; Technologies Used</p>
+                          <p className="font-medium text-slate-900">{request.technologyStack || '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">Duration</p>
+                          <p className="font-medium text-slate-900">{request.duration || '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">Start – End Date</p>
+                          <p className="text-slate-700">
+                            {request.startDate} to {request.endDate}
+                          </p>
+                        </div>
                       </div>
-                    )}
-                    <div>
-                      <p className="text-xs text-slate-500">Start – End Date</p>
-                      <p className="text-slate-700">
-                        {request.startDate} to {request.endDate}
-                      </p>
                     </div>
-                    <div>
-                      <p className="text-xs text-slate-500 mb-1">Offer Letter Document</p>
+
+                    {/* C. Company Information */}
+                    <div className="pt-4 border-t border-slate-200">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-700 mb-3">
+                        Company Information
+                      </h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                        <div>
+                          <p className="text-xs text-slate-500">Company</p>
+                          <p className="font-medium text-slate-900">{request.companyName || '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">Location</p>
+                          <p className="font-medium text-slate-900">{request.location || '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">Company Website</p>
+                          {request.companyWebsite ? (
+                            <a
+                              href={request.companyWebsite}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline break-all"
+                            >
+                              <span>{request.companyWebsite}</span>
+                              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                            </a>
+                          ) : (
+                            <p className="text-slate-400">Not provided</p>
+                          )}
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">Company LinkedIn</p>
+                          {request.companyLinkedin ? (
+                            <a
+                              href={request.companyLinkedin}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:underline break-all"
+                            >
+                              <span>{request.companyLinkedin}</span>
+                              <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                            </a>
+                          ) : (
+                            <p className="text-slate-400">Not provided</p>
+                          )}
+                        </div>
+                        <div className="sm:col-span-2">
+                          <p className="text-xs text-slate-500">Company Address</p>
+                          <p className="font-medium text-slate-900">{request.companyAddress || '—'}</p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* D. Industry Guide Information */}
+                    <div className="pt-4 border-t border-slate-200">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-700 mb-3">
+                        Industry Guide Information
+                      </h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                        <div>
+                          <p className="text-xs text-slate-500">Industry Guide Name</p>
+                          <p className="font-medium text-slate-900">{request.industryGuideName || '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">Designation</p>
+                          <p className="font-medium text-slate-900">{request.industryGuideDesignation || '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">Mobile Number</p>
+                          <p className="font-medium text-slate-900">{request.industryGuideMobile || '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">Email</p>
+                          <p className="font-medium text-slate-900">{request.industryGuideEmail || '—'}</p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* E. HR Information */}
+                    <div className="pt-4 border-t border-slate-200">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-700 mb-3">
+                        HR Information
+                      </h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                        <div>
+                          <p className="text-xs text-slate-500">HR Name</p>
+                          <p className="font-medium text-slate-900">{request.hrName || '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">HR Contact Number</p>
+                          <p className="font-medium text-slate-900">{request.hrContact || '—'}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">HR Email</p>
+                          <p className="font-medium text-slate-900">{request.hrEmail || '—'}</p>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* F. Stipend Information */}
+                    <div className="pt-4 border-t border-slate-200">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-700 mb-3">
+                        Stipend Information
+                      </h4>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                        <div>
+                          <p className="text-xs text-slate-500">Stipend Based?</p>
+                          <p className="font-medium text-slate-900">
+                            {request.isStipendBased === true
+                              ? 'Yes'
+                              : request.isStipendBased === false
+                                ? 'No'
+                                : request.stipend
+                                  ? 'Yes'
+                                  : '—'}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">Stipend Amount</p>
+                          <p className="font-medium text-slate-900">
+                            {request.isStipendBased === false ? 'Unpaid (No Stipend)' : request.stipend || 'Unpaid'}
+                          </p>
+                        </div>
+                        {request.packageCtc && (
+                          <div>
+                            <p className="text-xs text-slate-500">Placement Package / CTC</p>
+                            <p className="font-semibold text-emerald-700">{request.packageCtc}</p>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* G. Document Upload */}
+                    <div className="pt-4 border-t border-slate-200">
+                      <h4 className="text-xs font-semibold uppercase tracking-wider text-indigo-700 mb-2">
+                        Document Upload (Offer Letter)
+                      </h4>
                       {request.hasOfferLetter ? (
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-mono text-xs text-indigo-700 bg-indigo-50 px-2 py-1 rounded">
@@ -362,7 +493,7 @@ export default function AdminRequestDetail() {
                         </p>
                       )}
                     </div>
-                  </>
+                  </div>
                 )}
               </div>
 
@@ -458,10 +589,14 @@ export default function AdminRequestDetail() {
                 value={selectedGuide}
                 onChange={(e) => setSelectedGuide(e.target.value)}
                 disabled={Boolean(sharedProjectId)}
-                options={guides.map((g) => ({
-                  value: String(g.id),
-                  label: `${g.name} (${g.department})`,
-                }))}
+                options={guides.map((g) => {
+                  const pCount = g.assignedProjectsCount ?? 0;
+                  const sCount = g.assignedStudentsCount ?? 0;
+                  return {
+                    value: String(g.id),
+                    label: `${g.name} — ${pCount} ${pCount === 1 ? 'Project' : 'Projects'} | ${sCount} ${sCount === 1 ? 'Student' : 'Students'}`,
+                  };
+                })}
               />
               {!project && !sharedProjectId && request.internshipType === 'inhouse' && request.facultyName && (
                 <p className="text-xs text-indigo-600 -mt-2">

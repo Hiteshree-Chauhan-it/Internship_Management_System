@@ -144,7 +144,8 @@ export default function HodAddGuides() {
 
           <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-lg p-3.5">
             <strong className="text-slate-800">Required Columns:</strong>{' '}
-            <code>guide_name</code>, <code>email</code>, <code>initial_password</code>. Passwords are stored securely using Laravel password hashing.
+            <code>guide_name</code>, <code>email</code>, <code>initial_password</code>,{' '}
+            <code>department</code>. Passwords are stored securely using Laravel password hashing.
           </div>
 
           {errorMsg && (
@@ -223,6 +224,7 @@ export default function HodAddGuides() {
                     <th className="px-3.5 py-2.5">Row</th>
                     <th className="px-3.5 py-2.5">Guide Name</th>
                     <th className="px-3.5 py-2.5">Email</th>
+                    <th className="px-3.5 py-2.5">Department</th>
                     <th className="px-3.5 py-2.5">Status</th>
                     <th className="px-3.5 py-2.5">Validation Notes</th>
                   </tr>
@@ -233,6 +235,7 @@ export default function HodAddGuides() {
                       <td className="px-3.5 py-2 text-slate-500">{r.rowNumber}</td>
                       <td className="px-3.5 py-2 font-medium text-slate-900">{r.name || '—'}</td>
                       <td className="px-3.5 py-2 text-slate-600">{r.email || '—'}</td>
+                      <td className="px-3.5 py-2 text-slate-600">{r.department || '—'}</td>
                       <td className="px-3.5 py-2">
                         <StatusBadge status={r.valid ? 'approved' : 'rejected'} />
                       </td>

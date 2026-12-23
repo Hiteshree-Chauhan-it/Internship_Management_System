@@ -45,6 +45,48 @@ const DURATION_WEEKS = {
   '24 Weeks': 24,
 };
 
+const PLACEMENT_STATUS_OPTIONS = [
+  'Placed',
+  'Not Placed',
+  'In Process',
+  'Opted Out (Higher Studies / Entrepreneurship)',
+];
+
+const EIGHTH_SEM_STATUS_OPTIONS = [
+  'Confirmed',
+  'In Progress',
+  'Pending Approval',
+  'Completed',
+];
+
+const INTERNSHIP_MODE_OPTIONS = [
+  { value: 'online', label: 'Online' },
+  { value: 'offline', label: 'Offline' },
+  { value: 'hybrid', label: 'Hybrid' },
+];
+
+const PROJECT_CATEGORY_OPTIONS = [
+  'Web Development',
+  'Full Stack Development',
+  'Mobile App Development',
+  'AI / Machine Learning',
+  'Data Science & Analytics',
+  'Cloud Computing & DevOps',
+  'Cybersecurity',
+  'Embedded Systems & IoT',
+  'Software Engineering',
+  'Other',
+];
+
+function SectionHeader({ title, subtitle }) {
+  return (
+    <div className="sm:col-span-2 pt-3 mt-1 border-t border-slate-200 first:border-t-0 first:pt-0 first:mt-0">
+      <h4 className="text-sm font-semibold text-indigo-900">{title}</h4>
+      {subtitle && <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>}
+    </div>
+  );
+}
+
 const MAX_OFFER_PDF_BYTES = 5 * 1024 * 1024; // 5 MB
 
 function calculateEstimatedEndDate(startDateStr, durationStr) {
@@ -86,6 +128,11 @@ export default function StudentRequestForm() {
 
   const [form, setForm] = useState({
     internshipType: 'only_internship',
+    counsellorName: '',
+    counsellorEmail: '',
+    placementStatus: 'Not Placed',
+    eighthSemInternshipStatus: 'Confirmed',
+    internshipMode: 'online',
     companyId: '',
     facultyId: '',
     courseOption: INHOUSE_COURSES[0],
@@ -94,11 +141,22 @@ export default function StudentRequestForm() {
     companyWebsite: '',
     companyLinkedin: '',
     location: '',
+    companyAddress: '',
+    industryGuideName: '',
+    industryGuideDesignation: '',
+    industryGuideMobile: '',
+    industryGuideEmail: '',
+    hrName: '',
+    hrContact: '',
+    hrEmail: '',
     roleTitle: '',
     projectTitle: '',
+    projectCategory: PROJECT_CATEGORY_OPTIONS[0],
+    technologyStack: '',
     duration: '16 Weeks',
     startDate: '',
     endDate: '',
+    isStipendBased: 'yes',
     stipend: '',
     packageCtc: '',
     description: '',
@@ -209,6 +267,9 @@ export default function StudentRequestForm() {
           setEndDateEditedManually(false);
         }
       }
+      if (name === 'isStipendBased' && value === 'no') {
+        next.stipend = '';
+      }
       if (name === 'endDate') {
         setEndDateEditedManually(true);
       }
@@ -216,6 +277,9 @@ export default function StudentRequestForm() {
     });
     if (errors[name]) {
       setErrors((prev) => ({ ...prev, [name]: '' }));
+    }
+    if (name === 'isStipendBased' && value === 'no' && errors.stipend) {
+      setErrors((prev) => ({ ...prev, stipend: '' }));
     }
   };
 
@@ -311,11 +375,36 @@ export default function StudentRequestForm() {
         nextErrors.customCourseName = 'Please select or enter the course name.';
       }
     } else {
+      if (!form.counsellorName.trim()) {
+        nextErrors.counsellorName = 'Counsellor name is required.';
+      }
+      const counsellorEmail = form.counsellorEmail.trim();
+      if (!counsellorEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(counsellorEmail)) {
+        nextErrors.counsellorEmail = 'Please enter a valid counsellor email address.';
+      }
+      if (!form.placementStatus) {
+        nextErrors.placementStatus = 'Placement status is required.';
+      }
+      if (!form.eighthSemInternshipStatus) {
+        nextErrors.eighthSemInternshipStatus = '8th semester internship status is required.';
+      }
+      if (!form.internshipMode) {
+        nextErrors.internshipMode = 'Internship mode is required.';
+      }
+      if (!form.projectCategory) {
+        nextErrors.projectCategory = 'Project major category / technical domain is required.';
+      }
+      if (!form.technologyStack.trim()) {
+        nextErrors.technologyStack = 'Tools & technologies used are required.';
+      }
       if (!form.companyName.trim()) {
         nextErrors.companyName = 'Please enter the official company name.';
       }
       if (!form.location.trim()) {
         nextErrors.location = 'Company location is required.';
+      }
+      if (!form.companyAddress.trim()) {
+        nextErrors.companyAddress = 'Complete company address is required.';
       }
       const website = form.companyWebsite.trim();
       const linkedin = form.companyLinkedin.trim();
@@ -333,8 +422,24 @@ export default function StudentRequestForm() {
         }
       }
 
+      if (!form.industryGuideName.trim()) {
+        nextErrors.industryGuideName = 'Industry guide name is required.';
+      }
+      if (form.industryGuideEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.industryGuideEmail.trim())) {
+        nextErrors.industryGuideEmail = 'Please enter a valid industry guide email.';
+      }
+      if (!form.hrName.trim()) {
+        nextErrors.hrName = 'HR name is required.';
+      }
+      if (form.hrEmail.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.hrEmail.trim())) {
+        nextErrors.hrEmail = 'Please enter a valid HR email.';
+      }
+
       if (isPlaced && !form.packageCtc.trim()) {
         nextErrors.packageCtc = 'Please enter your placement package / CTC.';
+      }
+      if (form.isStipendBased === 'yes' && !form.stipend.trim()) {
+        nextErrors.stipend = 'Please enter the stipend amount.';
       }
 
       if (!offerLetterFile) {
@@ -369,17 +474,33 @@ export default function StudentRequestForm() {
           }
         : {
             internshipType: form.internshipType,
+            counsellorName: form.counsellorName.trim(),
+            counsellorEmail: form.counsellorEmail.trim(),
+            placementStatus: form.placementStatus,
+            eighthSemInternshipStatus: form.eighthSemInternshipStatus,
+            internshipMode: form.internshipMode,
             ...(form.companyId ? { companyId: Number(form.companyId) } : {}),
             companyName: form.companyName.trim(),
             companyWebsite: form.companyWebsite.trim(),
             companyLinkedin: form.companyLinkedin.trim(),
             location: form.location.trim(),
+            companyAddress: form.companyAddress.trim(),
+            industryGuideName: form.industryGuideName.trim(),
+            industryGuideDesignation: form.industryGuideDesignation.trim(),
+            industryGuideMobile: form.industryGuideMobile.trim(),
+            industryGuideEmail: form.industryGuideEmail.trim(),
+            hrName: form.hrName.trim(),
+            hrContact: form.hrContact.trim(),
+            hrEmail: form.hrEmail.trim(),
             roleTitle: form.roleTitle.trim(),
             projectTitle: form.projectTitle.trim(),
+            projectCategory: form.projectCategory,
+            technologyStack: form.technologyStack.trim(),
             duration: form.duration,
             startDate: form.startDate,
             endDate: form.endDate,
-            stipend: form.stipend.trim(),
+            isStipendBased: form.isStipendBased === 'yes' ? 'true' : 'false',
+            stipend: form.isStipendBased === 'yes' ? form.stipend.trim() : '',
             ...(isPlaced ? { packageCtc: form.packageCtc.trim() } : {}),
             offerLetterFile,
             description: form.description.trim(),
@@ -392,6 +513,11 @@ export default function StudentRequestForm() {
       setEndDateEditedManually(false);
       setForm((prev) => ({
         ...prev,
+        counsellorName: '',
+        counsellorEmail: '',
+        placementStatus: 'Not Placed',
+        eighthSemInternshipStatus: 'Confirmed',
+        internshipMode: 'online',
         companyId: '',
         courseOption: INHOUSE_COURSES[0],
         customCourseName: '',
@@ -399,11 +525,22 @@ export default function StudentRequestForm() {
         companyWebsite: '',
         companyLinkedin: '',
         location: '',
+        companyAddress: '',
+        industryGuideName: '',
+        industryGuideDesignation: '',
+        industryGuideMobile: '',
+        industryGuideEmail: '',
+        hrName: '',
+        hrContact: '',
+        hrEmail: '',
         roleTitle: '',
         projectTitle: '',
+        projectCategory: PROJECT_CATEGORY_OPTIONS[0],
+        technologyStack: '',
         duration: '16 Weeks',
         startDate: '',
         endDate: '',
+        isStipendBased: 'yes',
         stipend: '',
         packageCtc: '',
         description: '',
@@ -589,9 +726,217 @@ export default function StudentRequestForm() {
                     required
                   />
                 )}
+                <Input
+                  label="In-House Role / Domain"
+                  name="roleTitle"
+                  value={form.roleTitle}
+                  onChange={handleChange}
+                  placeholder="e.g., Full Stack Developer"
+                  error={errors.roleTitle}
+                  required
+                />
+                <Input
+                  label="Project Title"
+                  name="projectTitle"
+                  value={form.projectTitle}
+                  onChange={handleChange}
+                  placeholder="e.g., Internship Management System"
+                  helperText="Enter the exact project title if assigned; helps group team members."
+                  optional
+                />
+                <Select
+                  label="Duration"
+                  name="duration"
+                  value={form.duration}
+                  onChange={handleChange}
+                  options={[
+                    { value: '12 Weeks', label: '12 Weeks' },
+                    { value: '16 Weeks', label: '16 Weeks' },
+                    { value: '24 Weeks', label: '24 Weeks' },
+                  ]}
+                  required
+                />
+                <Input
+                  label="Start Date"
+                  name="startDate"
+                  type="date"
+                  value={form.startDate}
+                  onChange={handleChange}
+                  error={errors.startDate}
+                  required
+                />
+                <Input
+                  label="Estimated End Date"
+                  name="endDate"
+                  type="date"
+                  value={form.endDate}
+                  onChange={handleChange}
+                  helperText={
+                    form.endDate
+                      ? endDateEditedManually
+                        ? 'Manually adjusted end date.'
+                        : `Auto-calculated from start date (${form.duration}). Adjust manually if needed.`
+                      : 'Automatically calculated when start date and duration are chosen.'
+                  }
+                  error={errors.endDate}
+                  required
+                />
+                <Textarea
+                  label="Work / Project Description"
+                  name="description"
+                  value={form.description}
+                  onChange={handleChange}
+                  placeholder="Briefly describe your in-house project scope, course objectives, and deliverables..."
+                  error={errors.description}
+                  className="sm:col-span-2"
+                  required
+                />
               </>
             ) : (
               <>
+                <SectionHeader
+                  title="Placement & Academic Information"
+                  subtitle="Your department counsellor, placement, and internship mode details."
+                />
+                <Input
+                  label="Counsellor Name"
+                  name="counsellorName"
+                  value={form.counsellorName}
+                  onChange={handleChange}
+                  placeholder="e.g., Prof. Anita Patel"
+                  error={errors.counsellorName}
+                  required
+                />
+                <Input
+                  label="Counsellor Email"
+                  name="counsellorEmail"
+                  type="email"
+                  value={form.counsellorEmail}
+                  onChange={handleChange}
+                  placeholder="e.g., anita.patel@college.edu"
+                  error={errors.counsellorEmail}
+                  required
+                />
+                <Select
+                  label="Placement Status"
+                  name="placementStatus"
+                  value={form.placementStatus}
+                  onChange={handleChange}
+                  error={errors.placementStatus}
+                  options={PLACEMENT_STATUS_OPTIONS.map((opt) => ({ value: opt, label: opt }))}
+                  required
+                />
+                <Select
+                  label="8th Semester Internship Status"
+                  name="eighthSemInternshipStatus"
+                  value={form.eighthSemInternshipStatus}
+                  onChange={handleChange}
+                  error={errors.eighthSemInternshipStatus}
+                  options={EIGHTH_SEM_STATUS_OPTIONS.map((opt) => ({ value: opt, label: opt }))}
+                  required
+                />
+                <Select
+                  label="Internship Mode"
+                  name="internshipMode"
+                  value={form.internshipMode}
+                  onChange={handleChange}
+                  error={errors.internshipMode}
+                  options={INTERNSHIP_MODE_OPTIONS}
+                  required
+                />
+
+                <SectionHeader
+                  title="Internship & Technical Information"
+                  subtitle="Role, project domain, tools, and timeline."
+                />
+                <Input
+                  label="Internship Role / Domain"
+                  name="roleTitle"
+                  value={form.roleTitle}
+                  onChange={handleChange}
+                  placeholder="e.g., Full Stack Developer Intern"
+                  error={errors.roleTitle}
+                  required
+                />
+                <Input
+                  label="Project Title"
+                  name="projectTitle"
+                  value={form.projectTitle}
+                  onChange={handleChange}
+                  placeholder="e.g., Internship Management System"
+                  helperText="Enter the exact project title if assigned; helps group team members."
+                  optional
+                />
+                <Select
+                  label="Project Major Category / Technical Domain"
+                  name="projectCategory"
+                  value={form.projectCategory}
+                  onChange={handleChange}
+                  error={errors.projectCategory}
+                  options={PROJECT_CATEGORY_OPTIONS.map((opt) => ({ value: opt, label: opt }))}
+                  required
+                />
+                <Input
+                  label="Tools & Technologies Used"
+                  name="technologyStack"
+                  value={form.technologyStack}
+                  onChange={handleChange}
+                  placeholder="e.g., React, Laravel, MySQL, Docker"
+                  error={errors.technologyStack}
+                  required
+                />
+                <Select
+                  label="Duration"
+                  name="duration"
+                  value={form.duration}
+                  onChange={handleChange}
+                  options={[
+                    { value: '12 Weeks', label: '12 Weeks' },
+                    { value: '16 Weeks', label: '16 Weeks' },
+                    { value: '24 Weeks', label: '24 Weeks' },
+                  ]}
+                  required
+                />
+                <Input
+                  label="Start Date"
+                  name="startDate"
+                  type="date"
+                  value={form.startDate}
+                  onChange={handleChange}
+                  error={errors.startDate}
+                  required
+                />
+                <Input
+                  label="Estimated End Date"
+                  name="endDate"
+                  type="date"
+                  value={form.endDate}
+                  onChange={handleChange}
+                  helperText={
+                    form.endDate
+                      ? endDateEditedManually
+                        ? 'Manually adjusted end date.'
+                        : `Auto-calculated from start date (${form.duration}). Adjust manually if needed.`
+                      : 'Automatically calculated when start date and duration are chosen.'
+                  }
+                  error={errors.endDate}
+                  required
+                />
+                <Textarea
+                  label="Work / Project Description"
+                  name="description"
+                  value={form.description}
+                  onChange={handleChange}
+                  placeholder="Briefly describe your responsibilities, project modules, and technologies..."
+                  error={errors.description}
+                  className="sm:col-span-2"
+                  required
+                />
+
+                <SectionHeader
+                  title="Company Information"
+                  subtitle="Official company details and complete office address."
+                />
                 <Input
                   label="Company Name"
                   name="companyName"
@@ -604,7 +949,6 @@ export default function StudentRequestForm() {
                   required
                   {...makePasteOnlyHandlers('companyName')}
                 />
-
                 <Input
                   label="Company Location"
                   name="location"
@@ -643,70 +987,96 @@ export default function StudentRequestForm() {
                   required
                   {...makePasteOnlyHandlers('companyLinkedin')}
                 />
-              </>
-            )}
+                <Textarea
+                  label="Company Address"
+                  name="companyAddress"
+                  value={form.companyAddress}
+                  onChange={handleChange}
+                  placeholder="Enter complete company office address (building, street, city, state, pin code)..."
+                  error={errors.companyAddress}
+                  className="sm:col-span-2"
+                  rows={2}
+                  required
+                />
 
-            <Input
-              label={isInhouse ? 'In-House Role / Domain' : 'Internship Role / Domain'}
-              name="roleTitle"
-              value={form.roleTitle}
-              onChange={handleChange}
-              placeholder={
-                isInhouse ? 'e.g., Full Stack Developer' : 'e.g., Full Stack Developer Intern'
-              }
-              error={errors.roleTitle}
-              required
-            />
-            <Input
-              label="Project Title"
-              name="projectTitle"
-              value={form.projectTitle}
-              onChange={handleChange}
-              placeholder="e.g., Internship Management System"
-              helperText="Enter the exact project title if assigned; helps group team members."
-              optional
-            />
+                <SectionHeader
+                  title="Industry Guide Information"
+                  subtitle="External mentor / supervisor assigned by the company."
+                />
+                <Input
+                  label="Industry Guide Name"
+                  name="industryGuideName"
+                  value={form.industryGuideName}
+                  onChange={handleChange}
+                  placeholder="e.g., Rajesh Sharma"
+                  error={errors.industryGuideName}
+                  required
+                />
+                <Input
+                  label="Industry Guide Designation"
+                  name="industryGuideDesignation"
+                  value={form.industryGuideDesignation}
+                  onChange={handleChange}
+                  placeholder="e.g., Senior Software Engineer"
+                  optional
+                />
+                <Input
+                  label="Industry Guide Mobile Number"
+                  name="industryGuideMobile"
+                  type="tel"
+                  value={form.industryGuideMobile}
+                  onChange={handleChange}
+                  placeholder="e.g., +91 98765 43210"
+                  optional
+                />
+                <Input
+                  label="Industry Guide Email"
+                  name="industryGuideEmail"
+                  type="email"
+                  value={form.industryGuideEmail}
+                  onChange={handleChange}
+                  placeholder="e.g., rajesh.sharma@company.com"
+                  error={errors.industryGuideEmail}
+                  optional
+                />
 
-            <Select
-              label="Duration"
-              name="duration"
-              value={form.duration}
-              onChange={handleChange}
-              options={[
-                { value: '12 Weeks', label: '12 Weeks' },
-                { value: '16 Weeks', label: '16 Weeks' },
-                { value: '24 Weeks', label: '24 Weeks' },
-              ]}
-              required
-            />
-            <Input
-              label="Start Date"
-              name="startDate"
-              type="date"
-              value={form.startDate}
-              onChange={handleChange}
-              error={errors.startDate}
-              required
-            />
-            <Input
-              label="Estimated End Date"
-              name="endDate"
-              type="date"
-              value={form.endDate}
-              onChange={handleChange}
-              helperText={
-                form.endDate
-                  ? endDateEditedManually
-                    ? 'Manually adjusted end date.'
-                    : `Auto-calculated from start date (${form.duration}). Adjust manually if needed.`
-                  : 'Automatically calculated when start date and duration are chosen.'
-              }
-              error={errors.endDate}
-              required
-            />
+                <SectionHeader
+                  title="HR Information"
+                  subtitle="Company HR contact details for verification."
+                />
+                <Input
+                  label="HR Name"
+                  name="hrName"
+                  value={form.hrName}
+                  onChange={handleChange}
+                  placeholder="e.g., Priya Nair"
+                  error={errors.hrName}
+                  required
+                />
+                <Input
+                  label="HR Contact Number"
+                  name="hrContact"
+                  type="tel"
+                  value={form.hrContact}
+                  onChange={handleChange}
+                  placeholder="e.g., +91 98765 12345"
+                  optional
+                />
+                <Input
+                  label="HR Email"
+                  name="hrEmail"
+                  type="email"
+                  value={form.hrEmail}
+                  onChange={handleChange}
+                  placeholder="e.g., hr@company.com"
+                  error={errors.hrEmail}
+                  optional
+                />
 
-            {!isInhouse && (
-              <>
+                <SectionHeader
+                  title="Stipend Information"
+                  subtitle="Compensation and stipend details."
+                />
                 {isPlaced && (
                   <Input
                     label="Placement Package / CTC"
@@ -718,19 +1088,36 @@ export default function StudentRequestForm() {
                     required
                   />
                 )}
-                <Input
-                  label={isPlaced ? 'Internship Stipend' : 'Stipend'}
-                  name="stipend"
-                  value={form.stipend}
+                <Select
+                  label="Stipend Based?"
+                  name="isStipendBased"
+                  value={form.isStipendBased}
                   onChange={handleChange}
-                  placeholder="e.g., ₹20,000 / month or Unpaid"
-                  optional
+                  options={[
+                    { value: 'yes', label: 'Yes' },
+                    { value: 'no', label: 'No' },
+                  ]}
+                  required
                 />
+                {form.isStipendBased === 'yes' && (
+                  <Input
+                    label="Stipend Amount"
+                    name="stipend"
+                    value={form.stipend}
+                    onChange={handleChange}
+                    placeholder="e.g., ₹20,000 / month"
+                    error={errors.stipend}
+                    required
+                  />
+                )}
 
-                {/* Offer Letter PDF Upload */}
+                <SectionHeader
+                  title="Document Upload"
+                  subtitle="Upload your official offer or placement letter in PDF format."
+                />
                 <div className="sm:col-span-2">
                   <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                    {isPlaced ? 'Placement / Offer Letter (PDF)' : 'Offer Letter Document (PDF)'}{' '}
+                    {isPlaced ? 'Placement / Offer Letter (PDF)' : 'Internship Offer Letter (PDF)'}{' '}
                     <span className="text-rose-600">*</span>
                   </label>
                   <label
@@ -791,21 +1178,7 @@ export default function StudentRequestForm() {
               </>
             )}
 
-            <Textarea
-              label="Work / Project Description"
-              name="description"
-              value={form.description}
-              onChange={handleChange}
-              placeholder={
-                isInhouse
-                  ? 'Briefly describe your in-house project scope, course objectives, and deliverables...'
-                  : 'Briefly describe your responsibilities, project modules, and technologies...'
-              }
-              error={errors.description}
-              className="sm:col-span-2"
-              required
-            />
-            <div className="sm:col-span-2 flex justify-end">
+            <div className="sm:col-span-2 flex justify-end pt-2">
               <Button type="submit" disabled={submitting}>
                 {submitting ? 'Submitting...' : 'Submit Request'}
               </Button>
